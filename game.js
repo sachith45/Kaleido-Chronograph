@@ -180,6 +180,15 @@ let score=0;
 let penaltyUntil=0;
 let failedSyncs=0;
 let levelMoves=0;
+let audioContext=null;
+
+const LEVEL_THEMES=[
+  {glass:["#5cc4ca","#d7b86a","#ef7188"],glow:"#62d7d7"},
+  {glass:["#ef7188","#f4c46a","#a98be8"],glow:"#ef7188"},
+  {glass:["#5797ef","#62d7d7","#a98be8"],glow:"#5797ef"},
+  {glass:["#ef5268","#f4c46a","#55cc82"],glow:"#ef5268"},
+  {glass:["#fff1a6","#62d7d7","#a98be8","#ef7188"],glow:"#fff1a6"}
+];
 
 const GAME_STATES=Object.freeze({
   MENU:"MENU",
@@ -199,6 +208,7 @@ function setGameState(next) {
   $("pauseScreen").classList.toggle("hidden",next!==GAME_STATES.PAUSED);
   $("levelCompleteScreen").classList.toggle("hidden",next!==GAME_STATES.LEVEL_COMPLETE);
   $("gameOverScreen").classList.toggle("hidden",next!==GAME_STATES.GAME_OVER);
+  $("victoryScreen").classList.toggle("hidden",next!==GAME_STATES.VICTORY);
   if(next===GAME_STATES.PLAYING)paused=false;
 }
 
@@ -277,6 +287,21 @@ function resetLevel() {
   updateUI();
 }
 
+function sfx(name) {
+  if(!sound)return;
+  try{
+    audioContext ||= new (window.AudioContext||window.webkitAudioContext)();
+    const presets={
+      select:[220,.06,"sine"],move:[330,.08,"triangle"],conflict:[90,.18,"sawtooth"],
+      sync:[660,.16,"sine"],win:[880,.28,"triangle"],lose:[70,.35,"sawtooth"]
+    };
+    const p=presets[name]||presets.select,osc=audioContext.createOscillator(),gain=audioContext.createGain();
+    osc.type=p[2];osc.frequency.value=p[0];gain.gain.setValueAtTime(.035,audioContext.currentTime);
+    gain.gain.exponentialRampToValueAtTime(.001,audioContext.currentTime+p[1]);
+    osc.connect(gain).connect(audioContext.destination);osc.start();osc.stop(audioContext.currentTime+p[1]);
+  }catch{}
+}
+
 function resizeCanvas() {
   window.KC_ENGINE.resize();
   ctx.setTransform(1,0,0,1,0,0);
@@ -317,6 +342,7 @@ function draw() {
   ctx.fillRect(0,0,g.w,g.h);
 
   drawRoseWindow(g);
+  drawLevelThemeParticles(g);
   if(gameState===GAME_STATES.MENU||gameState===GAME_STATES.LEVEL_SELECT){
     drawMenuShimmer(g);
     return;
@@ -326,6 +352,19 @@ function draw() {
   drawBeatCenter(g);
   if(victoryActive)drawVictory(g);
   drawRailNodeTestLayout(g);
+}
+
+function drawLevelThemeParticles(g) {
+  const theme=LEVEL_THEMES[levelIndex]||LEVEL_THEMES[0];
+  const t=performance.now()/1800;
+  ctx.save();ctx.globalCompositeOperation="screen";
+  for(let i=0;i<(levelIndex===4?38:18);i++){
+    const a=i/18*Math.PI*2+t*(.08+i%3*.02);
+    const r=g.radius*(.18+(i%7)/9);
+    ctx.beginPath();ctx.arc(g.cx+Math.cos(a)*r,g.cy+Math.sin(a)*r,1+i%3,0,Math.PI*2);
+    ctx.fillStyle=theme.glass[i%theme.glass.length];ctx.globalAlpha=.18+.12*Math.sin(t+i);ctx.fill();
+  }
+  ctx.restore();
 }
 
 function drawRailNodeTestLayout(g) {
@@ -405,6 +444,7 @@ function sameChargeConflict(charge,railId,excludeId) {
 function warnConflict(railId,nodeId,otherNodeId) {
   conflictWarning={railIds:[railId],nodeIds:[nodeId,otherNodeId].filter(Boolean),until:performance.now()+1300};
   shakeUntil=performance.now()+650;
+  sfx("conflict");
   toast("Charge conflict — move rejected");
   draw();
 }
@@ -431,6 +471,7 @@ function moveTestNodeRailSlot(railDelta,slotDelta) {
   const to=targetRail.slotPoint(targetSlot,g);
   node.animation={from:oldPoint,to,start:performance.now()};
   testMoveCount++;
+  sfx("move");
   if($("testMoveCount"))$("testMoveCount").textContent=testMoveCount;
   draw();
 }
@@ -638,6 +679,9 @@ function drawBeatCenter(g) {
 function updateUI() {
   if (!state) return;
   if($("scoreValue"))$("scoreValue").textContent=score;
+  if($("movesRemaining"))$("movesRemaining").textContent=state.adjustmentMoves===null?"Unlimited":state.adjustmentMoves;
+  if($("levelProgress"))$("levelProgress").textContent=`${levelIndex+1} / ${LEVELS.length}`;
+  if($("levelProgressBar"))$("levelProgressBar").style.width=`${((levelIndex+1)/LEVELS.length)*100}%`;
   const synced=state.relays.filter(r=>r.synced).length;
   $("relayCount").textContent=`${synced} / ${state.relays.length}`;
   $("relayProgress").style.width=`${synced/state.relays.length*100}%`;
@@ -721,6 +765,7 @@ function spendMove() {
 
 function checkGameOver(reason) {
   if(gameState!==GAME_STATES.PLAYING)return;
+  sfx("lose");
   if($("gameOverReason"))$("gameOverReason").textContent=reason;
   if($("gameOverScore"))$("gameOverScore").textContent=score;
   setGameState(GAME_STATES.GAME_OVER);
@@ -790,7 +835,11 @@ function syncSelectedRelay() {
 
 function finishLevel() {
   paused=true;
-  setGameState(levelIndex===LEVELS.length-1?GAME_STATES.VICTORY:GAME_STATES.LEVEL_COMPLETE);
+  sfx(levelIndex===LEVELS.length-1?"win":"sync");
+  if(levelIndex===LEVELS.length-1){
+    $("victoryScore").textContent=score;
+    setGameState(GAME_STATES.VICTORY);
+  }else setGameState(GAME_STATES.LEVEL_COMPLETE);
   localStorage.setItem("kaleidoContinue",String(Math.min(levelIndex+1,LEVELS.length-1)));
   if(levelIndex<LEVELS.length-1){
     const limit=state.moveLimit||state.adjustmentMoves||1;
@@ -949,6 +998,8 @@ $("levelSelectBtn").onclick=()=>setGameState(GAME_STATES.LEVEL_SELECT);
 $("levelSelectBack").onclick=()=>setGameState(GAME_STATES.MENU);
 $("resumeBtn").onclick=()=>setGameState(GAME_STATES.PLAYING);
 $("pauseMenuBtn").onclick=()=>setGameState(GAME_STATES.MENU);
+$("victoryRestartBtn").onclick=()=>startLevel(0);
+$("victoryMenuBtn").onclick=()=>setGameState(GAME_STATES.MENU);
 $("nextLevelBtn").onclick=()=>{
   if(levelIndex<LEVELS.length-1)startLevel(levelIndex+1);
 };

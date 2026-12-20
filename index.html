@@ -58,6 +58,16 @@
       </div>
     </section>
 
+    <section id="victoryScreen" class="pause-screen hidden" aria-label="Victory">
+      <div class="pause-card">
+        <p>Master chronograph restored</p>
+        <h2>Victory</h2>
+        <p>Final score: <strong id="victoryScore">0</strong></p>
+        <button id="victoryRestartBtn">Play Again</button>
+        <button id="victoryMenuBtn">Main Menu</button>
+      </div>
+    </section>
+
     <header class="topbar">
       <div>
         <h1>Kaleido Chronograph</h1>
@@ -75,8 +85,12 @@
           <span>CHRONICLE</span>
           <strong id="levelName">I · Dawn Lattice</strong>
         </div>
+        <div class="meter">
+          <div class="meter-label"><span>Level progress</span><strong id="levelProgress">1 / 5</strong></div>
+          <div class="meter-track"><div id="levelProgressBar"></div></div>
+        </div>
         <div class="meter move-counter">
-          <div class="meter-label"><span>Test-layout moves</span><strong id="testMoveCount">0</strong></div>
+          <div class="meter-label"><span>Moves remaining</span><strong id="movesRemaining">—</strong></div>
         </div>
         <div class="meter">
           <div class="meter-label"><span>Relays synchronized</span><strong id="relayCount">0 / 4</strong></div>

@@ -67,6 +67,9 @@ button { font: inherit; }
 .pause-card h2 { font-family:Georgia,serif;font-size:36px;font-weight:400;margin:8px 0 20px; }
 .pause-card button { width:100%;margin-top:8px; }
 .complete-stars { color:#f4c46a;font-size:32px;letter-spacing:.18em;margin:12px 0; }
+#victoryScreen { background:radial-gradient(circle,rgba(246,202,112,.28),rgba(3,5,14,.88)); }
+#victoryScreen .pause-card { border-color:#fff1a6; animation:victoryPulse 1.8s ease-in-out infinite; }
+@keyframes victoryPulse { 50%{box-shadow:0 0 90px rgba(246,202,112,.7);} }
 
 .topbar {
   height: 68px;
