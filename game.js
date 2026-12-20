@@ -241,6 +241,8 @@ function cloneLevel(level) {
     rapidlyShifting:Boolean(level.rapidlyShifting),
     adjustmentMoves:level.movesLimit||level.adjustmentLimit||null,
     moveLimit:level.movesLimit||null,
+    axisVisualOffset:level.axes?.[0]?.offset||level.axisOffset||0,
+    axisTarget:level.axes?.[0]?.offset||level.axisOffset||0,
     shards:normalizedNodes.map(s => ({...s, origin:s.id, split:false})),
     relays:normalizedRelays.map(r => ({...r,synced:false}))
   };
@@ -254,6 +256,8 @@ function resetLevel() {
   paused = false;
   victoryActive=false;
   victoryParticles=[];
+  state.axisVisualOffset=state.axisOffset;
+  state.axisTarget=state.axisOffset;
   $("pauseBtn").textContent = "Pause chronograph";
   $("resultOverlay").classList.add("hidden");
   updateUI();
@@ -284,7 +288,9 @@ function railRadius(g, rail) {
 }
 
 function effectiveAngle(shard) {
-  return mod(shard.angle + state.axisOffset + (state.axisSecondary||0) + (state.axisTertiary||0), state.sectors);
+  const axis=state.axisVisualOffset??state.axisOffset;
+  const base=shard.angle+axis+(state.axisSecondary||0)+(state.axisTertiary||0);
+  return mod(shard.mirror?mod(-base+2*axis,state.sectors):base,state.sectors);
 }
 
 function mod(n,m){ return ((n%m)+m)%m; }
@@ -446,10 +452,13 @@ function drawRoseWindow(g) {
     ctx.stroke();
   }
 
-  ctx.rotate(state.axisOffset/state.sectors*Math.PI*2);
+  const visual=state.axisVisualOffset??state.axisOffset;
+  const misaligned=Math.abs(mod(visual,state.sectors))>.001;
+  ctx.rotate(visual/state.sectors*Math.PI*2);
   ctx.beginPath();ctx.moveTo(-g.radius*.98,0);ctx.lineTo(g.radius*.98,0);
   ctx.moveTo(0,-g.radius*.98);ctx.lineTo(0,g.radius*.98);
-  ctx.strokeStyle="rgba(235,214,158,.25)";ctx.setLineDash([5,8]);ctx.stroke();
+  ctx.strokeStyle=misaligned?`rgba(255,78,94,${.65+.25*Math.sin(performance.now()/180)})`:"rgba(235,214,158,.25)";
+  ctx.lineWidth=misaligned?3:1.5;ctx.setLineDash([5,8]);ctx.stroke();
   if(state.axisSecondary){
     ctx.rotate(state.axisSecondary/state.sectors*Math.PI*2);
     ctx.beginPath();ctx.moveTo(-g.radius*.92,0);ctx.lineTo(g.radius*.92,0);
@@ -583,7 +592,8 @@ function updateUI() {
   $("levelName").textContent=state.name;
   const axesAligned=state.axisOffset===0&&(state.axisSecondary||0)===0&&(state.axisTertiary||0)===0;
   const moves=state.adjustmentMoves!==null?` · ${state.adjustmentMoves} moves`:"";
-  $("axisStatus").textContent=(axesAligned?"Aligned":"Misaligned")+moves;
+  const angle=Math.round((state.axisVisualOffset??state.axisOffset)/state.sectors*360);
+  $("axisStatus").textContent=(axesAligned?"Aligned":"Misaligned")+` · ${angle}°`+moves;
   $("axisStatus").className=axesAligned?"aligned":"";
   $("beatDots").innerHTML="";
   for(let i=0;i<4;i++){
