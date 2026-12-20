@@ -645,14 +645,18 @@ function splitSelected() {
   if(!choices.length){toast("No valid adjacent rail");return;}
   let target=choices.includes(s.rail+1)?s.rail+1:choices[0];
   if(!spendMove())return;
-  const clone={...s,id:`${s.origin}-split-${Date.now()}`,rail:target,split:true};
+  const uniqueId=`${s.origin}-split-${Date.now()}`;
+  const clone={...s,id:uniqueId,rail:target,angle:mod(-s.angle+2*(state.axisOffset||0),state.sectors),mirror:true,split:true};
+  const proposed=[...state.shards,clone];
+  const conflict=proposed.some((a,i)=>proposed.some((b,j)=>j>i&&a.charge===b.charge&&a.rail===b.rail));
+  if(conflict){toast("Split rejected: charge conflict");return;}
   state.shards.push(clone);selectedId=clone.id;
   tone(480,.09);toast("Symmetry shard split");updateUI();
 }
 
 function realign() {
   if(!spendMove())return;
-  state.axisOffset=0;state.axisSecondary=0;state.axisTertiary=0;tone(320,.12);toast("Symmetry axes realigned");updateUI();
+  state.axisTarget=0;state.axisSecondary=0;state.axisTertiary=0;tone(320,.12);toast("Symmetry axes realigning");updateUI();
 }
 
 function spendMove() {
@@ -698,6 +702,20 @@ function finishLevel() {
 
 function tick(now,delta) {
   const dt=delta;
+  if(state){
+    const target=state.axisTarget??state.axisOffset;
+    let difference=target-(state.axisVisualOffset??state.axisOffset);
+    if(difference>state.sectors/2)difference-=state.sectors;
+    if(difference<-state.sectors/2)difference+=state.sectors;
+    if(Math.abs(difference)<.02){
+      state.axisVisualOffset=target;
+      state.axisOffset=target;
+    }else{
+      const step=difference*(1-Math.pow(.001,dt/300));
+      state.axisVisualOffset=(state.axisVisualOffset??state.axisOffset)+step;
+      state.axisOffset=(state.axisOffset+step)%state.sectors;
+    }
+  }
   if(gameState===GAME_STATES.PLAYING&&!paused){
     beatAccumulator+=dt;
     if(beatAccumulator>=state.beatInterval){
@@ -709,10 +727,21 @@ function tick(now,delta) {
         state.axisSecondary=mod(state.axisSecondary-1,state.sectors);
         state.axisTertiary=mod(state.axisTertiary+2,state.sectors);
       }
+      validateGameplayConflicts();
       syncRelays();updateUI();
     }
   }
   draw();
+}
+
+function validateGameplayConflicts() {
+  for(let i=0;i<state.shards.length;i++){
+    for(let j=i+1;j<state.shards.length;j++){
+      const a=state.shards[i],b=state.shards[j];
+      if(a.charge===b.charge&&a.rail===b.rail){warnConflict(`rail-${a.rail}`,a.id,b.id);return false;}
+    }
+  }
+  return true;
 }
 
 function tone(freq,duration) {
