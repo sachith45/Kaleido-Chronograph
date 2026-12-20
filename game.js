@@ -60,6 +60,13 @@ const TEST_NODES=[
   new NodeModel("amber","c-inner",6)
 ];
 
+let selectedTestNodeId=TEST_NODES[0].id;
+
+TEST_NODES.forEach(node=>{
+  node.animation=null;
+  node.displayPoint=null;
+});
+
 const NODE_COLORS={
   red:"#ef5268", blue:"#5797ef", green:"#55cc82", gold:"#f4c46a",
   violet:"#a98be8", cyan:"#62d7d7", rose:"#ef7188", amber:"#f4c46a"
@@ -310,9 +317,27 @@ function drawRailNodeTestLayout(g) {
   TEST_NODES.forEach(node=>{
     const rail=TEST_RAILS.find(r=>r.id===node.railId);
     if(!rail)return;
-    const p=rail.slotPoint(node.slot,g);
+    let p;
+    if(node.animation){
+      const elapsed=performance.now()-node.animation.start;
+      const t=Math.min(1,elapsed/420);
+      const eased=1-Math.pow(1-t,3);
+      p={
+        x:node.animation.from.x+(node.animation.to.x-node.animation.from.x)*eased,
+        y:node.animation.from.y+(node.animation.to.y-node.animation.from.y)*eased
+      };
+      if(t>=1)node.animation=null;
+    }else{
+      p=rail.slotPoint(node.slot,g);
+    }
+    node.displayPoint=p;
     const color=NODE_COLORS[node.charge]||"#ffffff";
     ctx.save();
+    if(node.id===selectedTestNodeId){
+      ctx.beginPath();ctx.arc(p.x,p.y,16,0,Math.PI*2);
+      ctx.strokeStyle="#fff6c8";ctx.lineWidth=2;ctx.setLineDash([4,3]);ctx.stroke();
+      ctx.setLineDash([]);
+    }
     ctx.shadowColor=color;ctx.shadowBlur=18;
     ctx.beginPath();ctx.arc(p.x,p.y,10,0,Math.PI*2);
     ctx.fillStyle=color;ctx.fill();
@@ -320,6 +345,32 @@ function drawRailNodeTestLayout(g) {
     ctx.restore();
   });
   ctx.restore();
+}
+
+function occupiedTestSlot(railId,slot,excludeId) {
+  return TEST_NODES.some(node=>node.id!==excludeId&&node.railId===railId&&node.slot===slot);
+}
+
+function moveTestNodeRailSlot(railDelta,slotDelta) {
+  const node=TEST_NODES.find(n=>n.id===selectedTestNodeId);
+  if(!node)return;
+  const railIndex=TEST_RAILS.findIndex(r=>r.id===node.railId);
+  const targetRailIndex=Math.max(0,Math.min(TEST_RAILS.length-1,railIndex+railDelta));
+  const targetRail=TEST_RAILS[targetRailIndex];
+  const targetSlot=Math.max(0,Math.min(targetRail.slots-1,node.slot+slotDelta));
+  if(targetRailIndex===railIndex&&targetSlot===node.slot)return;
+  if(occupiedTestSlot(targetRail.id,targetSlot,node.id)){
+    toast("That rail slot is occupied");
+    return;
+  }
+  const g=boardGeometry();
+  const oldRail=TEST_RAILS[railIndex];
+  const oldPoint=node.animation?.to||node.displayPoint||oldRail.slotPoint(node.slot,g);
+  node.railId=targetRail.id;
+  node.slot=targetSlot;
+  const to=targetRail.slotPoint(targetSlot,g);
+  node.animation={from:oldPoint,to,start:performance.now()};
+  draw();
 }
 
 function drawRoseWindow(g) {
@@ -627,6 +678,13 @@ canvas.addEventListener("click",e=>{
   const rect=canvas.getBoundingClientRect(),g=boardGeometry();
   const x=(e.clientX-rect.left)*g.w/rect.width;
   const y=(e.clientY-rect.top)*g.h/rect.height;
+  let testHit=null,testDistance=24*24;
+  TEST_NODES.forEach(node=>{
+    if(!node.displayPoint)return;
+    const d=(node.displayPoint.x-x)**2+(node.displayPoint.y-y)**2;
+    if(d<testDistance){testDistance=d;testHit=node;}
+  });
+  if(testHit){selectedTestNodeId=testHit.id;draw();tone(220,.05);return;}
   let closest=null,best=24*24;
   state.shards.forEach(s=>{
     const p=polar(g.cx,g.cy,railRadius(g,s.rail),effectiveAngle(s));
@@ -656,11 +714,16 @@ $("nextBtn").onclick=()=>{
 };
 
 window.addEventListener("keydown",e=>{
-  if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"," ","r","s"].includes(e.key))e.preventDefault();
-  if(e.key==="ArrowLeft")rotateSelected(-1);
-  if(e.key==="ArrowRight")rotateSelected(1);
-  if(e.key==="ArrowUp")moveSelectedRail(-1);
-  if(e.key==="ArrowDown")moveSelectedRail(1);
+  if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"," ","r","s","Tab"].includes(e.key))e.preventDefault();
+  if(e.key==="ArrowLeft")moveTestNodeRailSlot(0,-1);
+  if(e.key==="ArrowRight")moveTestNodeRailSlot(0,1);
+  if(e.key==="ArrowUp")moveTestNodeRailSlot(-1,0);
+  if(e.key==="ArrowDown")moveTestNodeRailSlot(1,0);
+  if(e.key==="Tab"){
+    const index=TEST_NODES.findIndex(n=>n.id===selectedTestNodeId);
+    selectedTestNodeId=TEST_NODES[(index+(e.shiftKey?-1:1)+TEST_NODES.length)%TEST_NODES.length].id;
+    draw();
+  }
   if(e.key.toLowerCase()==="r")realign();
   if(e.key.toLowerCase()==="s")splitSelected();
   if(e.key===" ") {
