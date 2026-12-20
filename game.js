@@ -176,6 +176,8 @@ let victoryStart=0;
 let victoryParticles=[];
 let relayEffects=[];
 let masterRelayActive=false;
+let score=0;
+let penaltyUntil=0;
 
 const GAME_STATES=Object.freeze({
   MENU:"MENU",
@@ -260,6 +262,8 @@ function resetLevel() {
   victoryParticles=[];
   relayEffects=[];
   masterRelayActive=false;
+  score=0;
+  penaltyUntil=0;
   state.axisVisualOffset=state.axisOffset;
   state.axisTarget=state.axisOffset;
   $("pauseBtn").textContent = "Pause chronograph";
@@ -606,13 +610,20 @@ function drawShards(g) {
 function drawBeatCenter(g) {
   ctx.save();
   ctx.translate(g.cx,g.cy);
+  const interval=state.beatInterval||1400;
+  const progress=((beatAccumulator%interval)/interval);
+  const windowStart=.72,windowEnd=.94;
+  ctx.beginPath();ctx.arc(0,0,g.radius*.18,-Math.PI/2,-Math.PI/2+Math.PI*2);
+  ctx.strokeStyle="#384766";ctx.lineWidth=5;ctx.stroke();
+  ctx.beginPath();ctx.arc(0,0,g.radius*.18,-Math.PI/2+windowStart*Math.PI*2,-Math.PI/2+windowEnd*Math.PI*2);
+  ctx.strokeStyle="#77e2be";ctx.lineWidth=7;ctx.stroke();
+  ctx.beginPath();ctx.arc(0,0,g.radius*.18,-Math.PI/2,-Math.PI/2+progress*Math.PI*2);
+  ctx.strokeStyle=penaltyUntil>performance.now()?"#ff4057":"#f1ce83";ctx.lineWidth=3;ctx.stroke();
   ctx.beginPath();ctx.arc(0,0,g.radius*.18,0,Math.PI*2);
-  ctx.fillStyle="#11172b";ctx.fill();ctx.strokeStyle="#7181aa";ctx.stroke();
-  ctx.beginPath();ctx.arc(0,0,g.radius*.18*(.72+.28*(beatAccumulator/1400)),0,Math.PI*2);
-  ctx.strokeStyle="rgba(246,202,112,.35)";ctx.stroke();
+  ctx.fillStyle=penaltyUntil>performance.now()?"rgba(90,12,28,.92)":"#11172b";ctx.fill();ctx.strokeStyle="#7181aa";ctx.stroke();
   ctx.fillStyle="#f1ce83";ctx.font="bold 18px Georgia";ctx.textAlign="center";ctx.textBaseline="middle";
   ctx.fillText(String(beat),0,1);
-  const remaining=Math.max(0,(state.beatInterval-beatAccumulator)/1000);
+  const remaining=Math.max(0,(interval-beatAccumulator)/1000);
   ctx.fillStyle="#9da9cb";ctx.font="9px monospace";
   ctx.fillText(`${remaining.toFixed(1)}s`,0,g.radius*.14);
   ctx.restore();
@@ -620,6 +631,7 @@ function drawBeatCenter(g) {
 
 function updateUI() {
   if (!state) return;
+  if($("scoreValue"))$("scoreValue").textContent=score;
   const synced=state.relays.filter(r=>r.synced).length;
   $("relayCount").textContent=`${synced} / ${state.relays.length}`;
   $("relayProgress").style.width=`${synced/state.relays.length*100}%`;
@@ -726,11 +738,20 @@ function activateMasterRelay() {
 
 function syncSelectedRelay() {
   if(!state)return;
+  const interval=state.beatInterval||1400;
+  const progress=((beatAccumulator%interval)/interval);
+  if(progress<.72||progress>.94){
+    score-=100;penaltyUntil=performance.now()+650;
+    toast("Penalty — outside success window");shakeUntil=performance.now()+650;
+    if($("scoreValue"))$("scoreValue").textContent=score;
+    draw();return;
+  }
   if(masterRelayActive&&state.masterRelay&&!state.masterRelay.synced&&state.relays.every(r=>r.synced)){
     const master=state.masterRelay;
     const match=state.shards.some(s=>s.charge==="amber"&&s.rail===master.rail&&effectiveAngle(s)===master.angle);
     if(!match){toast("Master relay target is not aligned");return;}
     master.synced=true;
+    score+=500;
     relayEffects.push({relayId:"master",start:performance.now()});
     tone(880,.22);toast("Master relay synchronized");updateUI();finishLevel();
     return;
@@ -744,6 +765,7 @@ function syncSelectedRelay() {
   const match=state.shards.some(s=>s.charge===relay.charge&&s.rail===relay.rail&&effectiveAngle(s)===relay.angle);
   if(!match){toast("Relay target is not aligned");return;}
   relay.synced=true;
+  score+=250;
   relayEffects.push({relayId:relay.id,start:performance.now()});
   tone(660,.14);toast("Relay synchronized");updateUI();activateMasterRelay();
   if(masterRelayActive&&state.masterRelay&&state.masterRelay.synced)finishLevel();
