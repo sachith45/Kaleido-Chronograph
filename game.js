@@ -61,6 +61,9 @@ const TEST_NODES=[
 ];
 
 let selectedTestNodeId=TEST_NODES[0].id;
+let testMoveCount=0;
+let conflictWarning={railIds:[],nodeIds:[],until:0};
+let shakeUntil=0;
 
 TEST_NODES.forEach(node=>{
   node.animation=null;
@@ -293,7 +296,9 @@ function draw() {
 }
 
 function drawRailNodeTestLayout(g) {
+  const shake=shakeUntil>performance.now()?Math.sin(performance.now()/24)*5:0;
   ctx.save();
+  ctx.translate(shake,0);
   ctx.lineWidth=2;
   TEST_RAILS.forEach(rail=>{
     ctx.beginPath();
@@ -304,7 +309,10 @@ function drawRailNodeTestLayout(g) {
       const start=-Math.PI*.78,end=Math.PI*.78;
       ctx.arc(g.cx,g.cy,rail.position,start,end);
     }
-    ctx.strokeStyle="rgba(180,203,240,.38)";
+    const conflict=conflictWarning.railIds.includes(rail.id)&&conflictWarning.until>performance.now();
+    const pulse=.55+.45*Math.abs(Math.sin(performance.now()/110));
+    ctx.strokeStyle=conflict?`rgba(255,55,72,${pulse})`:"rgba(180,203,240,.38)";
+    ctx.lineWidth=conflict?5:2;
     ctx.stroke();
     for(let i=0;i<rail.slots;i++){
       const p=rail.slotPoint(i,g);
@@ -332,7 +340,13 @@ function drawRailNodeTestLayout(g) {
     }
     node.displayPoint=p;
     const color=NODE_COLORS[node.charge]||"#ffffff";
+    const conflict=conflictWarning.nodeIds.includes(node.id)&&conflictWarning.until>performance.now();
     ctx.save();
+    if(conflict){
+      ctx.beginPath();ctx.arc(p.x,p.y,18,0,Math.PI*2);
+      ctx.strokeStyle=`rgba(255,48,68,${.55+.45*Math.abs(Math.sin(performance.now()/100))})`;
+      ctx.lineWidth=4;ctx.stroke();
+    }
     if(node.id===selectedTestNodeId){
       ctx.beginPath();ctx.arc(p.x,p.y,16,0,Math.PI*2);
       ctx.strokeStyle="#fff6c8";ctx.lineWidth=2;ctx.setLineDash([4,3]);ctx.stroke();
@@ -351,6 +365,17 @@ function occupiedTestSlot(railId,slot,excludeId) {
   return TEST_NODES.some(node=>node.id!==excludeId&&node.railId===railId&&node.slot===slot);
 }
 
+function sameChargeConflict(charge,railId,excludeId) {
+  return TEST_NODES.find(node=>node.id!==excludeId&&node.charge===charge&&node.railId===railId);
+}
+
+function warnConflict(railId,nodeId,otherNodeId) {
+  conflictWarning={railIds:[railId],nodeIds:[nodeId,otherNodeId].filter(Boolean),until:performance.now()+1300};
+  shakeUntil=performance.now()+650;
+  toast("Charge conflict — move rejected");
+  draw();
+}
+
 function moveTestNodeRailSlot(railDelta,slotDelta) {
   const node=TEST_NODES.find(n=>n.id===selectedTestNodeId);
   if(!node)return;
@@ -363,6 +388,8 @@ function moveTestNodeRailSlot(railDelta,slotDelta) {
     toast("That rail slot is occupied");
     return;
   }
+  const conflict=sameChargeConflict(node.charge,targetRail.id,node.id);
+  if(conflict){warnConflict(targetRail.id,node.id,conflict.id);return;}
   const g=boardGeometry();
   const oldRail=TEST_RAILS[railIndex];
   const oldPoint=node.animation?.to||node.displayPoint||oldRail.slotPoint(node.slot,g);
@@ -370,6 +397,8 @@ function moveTestNodeRailSlot(railDelta,slotDelta) {
   node.slot=targetSlot;
   const to=targetRail.slotPoint(targetSlot,g);
   node.animation={from:oldPoint,to,start:performance.now()};
+  testMoveCount++;
+  if($("testMoveCount"))$("testMoveCount").textContent=testMoveCount;
   draw();
 }
 
