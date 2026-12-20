@@ -53,6 +53,25 @@ const LEVELS = [
       {id:"r3",charge:"cyan",rail:4,angle:5,beat:2},
       {id:"r4",charge:"violet",rail:3,angle:7,beat:3}
     ]
+  },
+  {
+    name:"IV · Chronograph Overload",
+    sectors:8, rails:4, axisOffset:2, axisSecondary:1, adjustmentLimit:14,
+    beatInterval:1100, shards:[
+      {id:"a",charge:"amber",rail:1,angle:0},
+      {id:"b",charge:"rose",rail:2,angle:2},
+      {id:"c",charge:"cyan",rail:3,angle:4},
+      {id:"d",charge:"violet",rail:4,angle:6},
+      {id:"e",charge:"amber",rail:3,angle:1},
+      {id:"f",charge:"rose",rail:4,angle:5}
+    ],
+    relays:[
+      {id:"r1",charge:"amber",rail:1,angle:2,beat:0},
+      {id:"r2",charge:"rose",rail:2,angle:4,beat:1},
+      {id:"r3",charge:"cyan",rail:3,angle:6,beat:2},
+      {id:"r4",charge:"violet",rail:4,angle:0,beat:3},
+      {id:"r5",charge:"amber",rail:3,angle:5,beat:0}
+    ]
   }
 ];
 
@@ -76,6 +95,8 @@ function cloneLevel(level) {
     sequence:Boolean(level.sequence),
     axisOffset:level.axisOffset,
     axisInitial:level.axisOffset,
+    axisSecondary:level.axisSecondary||0,
+    adjustmentMoves:level.adjustmentLimit||null,
     shards:level.shards.map(s => ({...s, origin:s.id, split:false})),
     relays:level.relays.map(r => ({...r,synced:false}))
   };
@@ -119,7 +140,7 @@ function railRadius(g, rail) {
 }
 
 function effectiveAngle(shard) {
-  return mod(shard.angle + state.axisOffset, state.sectors);
+  return mod(shard.angle + state.axisOffset + (state.axisSecondary||0), state.sectors);
 }
 
 function mod(n,m){ return ((n%m)+m)%m; }
@@ -172,6 +193,11 @@ function drawRoseWindow(g) {
   ctx.beginPath();ctx.moveTo(-g.radius*.98,0);ctx.lineTo(g.radius*.98,0);
   ctx.moveTo(0,-g.radius*.98);ctx.lineTo(0,g.radius*.98);
   ctx.strokeStyle="rgba(235,214,158,.25)";ctx.setLineDash([5,8]);ctx.stroke();
+  if(state.axisSecondary){
+    ctx.rotate(state.axisSecondary/state.sectors*Math.PI*2);
+    ctx.beginPath();ctx.moveTo(-g.radius*.92,0);ctx.lineTo(g.radius*.92,0);
+    ctx.strokeStyle="rgba(239,113,136,.22)";ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -249,8 +275,10 @@ function updateUI() {
   $("relayCount").textContent=`${synced} / ${state.relays.length}`;
   $("relayProgress").style.width=`${synced/state.relays.length*100}%`;
   $("levelName").textContent=state.name;
-  $("axisStatus").textContent=state.axisOffset===0?"Aligned":"Misaligned";
-  $("axisStatus").className=state.axisOffset===0?"aligned":"";
+  const axesAligned=state.axisOffset===0&&(state.axisSecondary||0)===0;
+  const moves=state.adjustmentMoves!==null?` · ${state.adjustmentMoves} moves`:"";
+  $("axisStatus").textContent=(axesAligned?"Aligned":"Misaligned")+moves;
+  $("axisStatus").className=axesAligned?"aligned":"";
   $("beatDots").innerHTML="";
   for(let i=0;i<4;i++){
     const dot=document.createElement("i");dot.className="beat-dot"+(i===beat?" active":"");
@@ -284,11 +312,13 @@ function moveSelectedRail(delta) {
   const target=s.rail+delta;
   if(target<1||target>state.rails){toast("No rail beyond the rose boundary");return;}
   if(!canPlaceCharge(s.charge,target,s.id)){toast("That rail already holds this charge");return;}
+  if(!spendMove())return;
   s.rail=target;updateUI();
 }
 
 function rotateSelected(delta) {
   const s=state.shards.find(x=>x.id===selectedId); if(!s)return;
+  if(!spendMove())return;
   s.angle=mod(s.angle+delta,state.sectors);updateUI();
 }
 
@@ -298,13 +328,21 @@ function splitSelected() {
   const choices=[s.rail-1,s.rail+1].filter(r=>r>=1&&r<=state.rails&&canPlaceCharge(s.charge,r,s.id));
   if(!choices.length){toast("No valid adjacent rail");return;}
   let target=choices.includes(s.rail+1)?s.rail+1:choices[0];
+  if(!spendMove())return;
   const clone={...s,id:`${s.origin}-split-${Date.now()}`,rail:target,split:true};
   state.shards.push(clone);selectedId=clone.id;
   tone(480,.09);toast("Symmetry shard split");updateUI();
 }
 
 function realign() {
-  state.axisOffset=0;tone(320,.12);toast("Symmetry axis realigned");updateUI();
+  if(!spendMove())return;
+  state.axisOffset=0;state.axisSecondary=0;tone(320,.12);toast("Symmetry axes realigned");updateUI();
+}
+
+function spendMove() {
+  if(state.adjustmentMoves===null)return true;
+  if(state.adjustmentMoves<=0){toast("Adjustment move budget exhausted");return false;}
+  state.adjustmentMoves--;return true;
 }
 
 function syncRelays() {
