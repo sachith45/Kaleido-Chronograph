@@ -178,6 +178,8 @@ let relayEffects=[];
 let masterRelayActive=false;
 let score=0;
 let penaltyUntil=0;
+let failedSyncs=0;
+let levelMoves=0;
 
 const GAME_STATES=Object.freeze({
   MENU:"MENU",
@@ -195,6 +197,8 @@ function setGameState(next) {
   $("mainMenu").classList.toggle("hidden",next!==GAME_STATES.MENU);
   $("levelSelect").classList.toggle("hidden",next!==GAME_STATES.LEVEL_SELECT);
   $("pauseScreen").classList.toggle("hidden",next!==GAME_STATES.PAUSED);
+  $("levelCompleteScreen").classList.toggle("hidden",next!==GAME_STATES.LEVEL_COMPLETE);
+  $("gameOverScreen").classList.toggle("hidden",next!==GAME_STATES.GAME_OVER);
   if(next===GAME_STATES.PLAYING)paused=false;
 }
 
@@ -264,6 +268,8 @@ function resetLevel() {
   masterRelayActive=false;
   score=0;
   penaltyUntil=0;
+  failedSyncs=0;
+  levelMoves=0;
   state.axisVisualOffset=state.axisOffset;
   state.axisTarget=state.axisOffset;
   $("pauseBtn").textContent = "Pause chronograph";
@@ -708,7 +714,17 @@ function realign() {
 function spendMove() {
   if(state.adjustmentMoves===null)return true;
   if(state.adjustmentMoves<=0){toast("Adjustment move budget exhausted");return false;}
-  state.adjustmentMoves--;return true;
+  state.adjustmentMoves--;levelMoves++;
+  if(state.adjustmentMoves<=0)checkGameOver("No moves left");
+  return true;
+}
+
+function checkGameOver(reason) {
+  if(gameState!==GAME_STATES.PLAYING)return;
+  if($("gameOverReason"))$("gameOverReason").textContent=reason;
+  if($("gameOverScore"))$("gameOverScore").textContent=score;
+  setGameState(GAME_STATES.GAME_OVER);
+  paused=true;
 }
 
 function syncRelays() {
@@ -741,15 +757,16 @@ function syncSelectedRelay() {
   const interval=state.beatInterval||1400;
   const progress=((beatAccumulator%interval)/interval);
   if(progress<.72||progress>.94){
-    score-=100;penaltyUntil=performance.now()+650;
+    score-=100;failedSyncs++;penaltyUntil=performance.now()+650;
     toast("Penalty — outside success window");shakeUntil=performance.now()+650;
     if($("scoreValue"))$("scoreValue").textContent=score;
+    if(failedSyncs>=5){checkGameOver("Too many failed sync attempts");return;}
     draw();return;
   }
   if(masterRelayActive&&state.masterRelay&&!state.masterRelay.synced&&state.relays.every(r=>r.synced)){
     const master=state.masterRelay;
     const match=state.shards.some(s=>s.charge==="amber"&&s.rail===master.rail&&effectiveAngle(s)===master.angle);
-    if(!match){toast("Master relay target is not aligned");return;}
+    if(!match){failedSyncs++;score-=100;toast("Master relay target is not aligned");if(failedSyncs>=5)checkGameOver("Too many failed sync attempts");return;}
     master.synced=true;
     score+=500;
     relayEffects.push({relayId:"master",start:performance.now()});
@@ -757,13 +774,13 @@ function syncSelectedRelay() {
     return;
   }
   const relay=state.relays.find(r=>!r.synced&&r.beat===beat);
-  if(!relay){toast("No relay awaits this beat");return;}
+  if(!relay){failedSyncs++;score-=100;toast("No relay awaits this beat");if(failedSyncs>=5)checkGameOver("Too many failed sync attempts");return;}
   if(state.sequence){
     const first=state.relays.find(r=>!r.synced);
-    if(first&&relay.id!==first.id){toast("Complete relays in sequence");return;}
+    if(first&&relay.id!==first.id){failedSyncs++;score-=100;toast("Complete relays in sequence");if(failedSyncs>=5)checkGameOver("Too many failed sync attempts");return;}
   }
   const match=state.shards.some(s=>s.charge===relay.charge&&s.rail===relay.rail&&effectiveAngle(s)===relay.angle);
-  if(!match){toast("Relay target is not aligned");return;}
+  if(!match){failedSyncs++;score-=100;toast("Relay target is not aligned");if(failedSyncs>=5)checkGameOver("Too many failed sync attempts");return;}
   relay.synced=true;
   score+=250;
   relayEffects.push({relayId:relay.id,start:performance.now()});
@@ -775,6 +792,14 @@ function finishLevel() {
   paused=true;
   setGameState(levelIndex===LEVELS.length-1?GAME_STATES.VICTORY:GAME_STATES.LEVEL_COMPLETE);
   localStorage.setItem("kaleidoContinue",String(Math.min(levelIndex+1,LEVELS.length-1)));
+  if(levelIndex<LEVELS.length-1){
+    const limit=state.moveLimit||state.adjustmentMoves||1;
+    const used=levelMoves;
+    const stars=score>=500&&used<=limit*.5?3:score>=250?2:1;
+    $("completeScore").textContent=score;
+    $("completeMoves").textContent=used;
+    $("completeStars").textContent=["","★ ☆ ☆","★ ★ ☆","★ ★ ★"][stars];
+  }
   if(levelIndex===LEVELS.length-1){
     victoryActive=true;
     victoryStart=0;
@@ -891,6 +916,12 @@ $("nextBtn").onclick=()=>{
 };
 
 window.addEventListener("keydown",e=>{
+  if(e.key.toLowerCase()==="p"||e.key==="Escape"){
+    e.preventDefault();
+    if(gameState===GAME_STATES.PLAYING)setGameState(GAME_STATES.PAUSED);
+    else if(gameState===GAME_STATES.PAUSED)setGameState(GAME_STATES.PLAYING);
+    return;
+  }
   if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"," ","r","s","Tab"].includes(e.key))e.preventDefault();
   if(e.key==="ArrowLeft")moveTestNodeRailSlot(0,-1);
   if(e.key==="ArrowRight")moveTestNodeRailSlot(0,1);
@@ -903,10 +934,6 @@ window.addEventListener("keydown",e=>{
   }
   if(e.key.toLowerCase()==="r")realign();
   if(e.key.toLowerCase()==="s")splitSelected();
-  if(e.key===" ") {
-    if(gameState===GAME_STATES.PLAYING)setGameState(GAME_STATES.PAUSED);
-    else if(gameState===GAME_STATES.PAUSED)setGameState(GAME_STATES.PLAYING);
-  }
 });
 
 window.addEventListener("resize",resizeCanvas);
@@ -922,6 +949,13 @@ $("levelSelectBtn").onclick=()=>setGameState(GAME_STATES.LEVEL_SELECT);
 $("levelSelectBack").onclick=()=>setGameState(GAME_STATES.MENU);
 $("resumeBtn").onclick=()=>setGameState(GAME_STATES.PLAYING);
 $("pauseMenuBtn").onclick=()=>setGameState(GAME_STATES.MENU);
+$("nextLevelBtn").onclick=()=>{
+  if(levelIndex<LEVELS.length-1)startLevel(levelIndex+1);
+};
+$("completeRestartBtn").onclick=()=>startLevel(levelIndex);
+$("completeMenuBtn").onclick=()=>setGameState(GAME_STATES.MENU);
+$("gameOverRestartBtn").onclick=()=>startLevel(levelIndex);
+$("gameOverMenuBtn").onclick=()=>setGameState(GAME_STATES.MENU);
 $("pauseBtn").onclick=()=>{
   if(gameState===GAME_STATES.PLAYING)setGameState(GAME_STATES.PAUSED);
 };
