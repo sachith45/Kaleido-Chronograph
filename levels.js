@@ -7,8 +7,8 @@ window.COLORS={
   gold:{hex:"#f4c46a",glow:"rgba(244,196,106,.5)"},
   violet:{hex:"#a98be8",glow:"rgba(169,139,232,.5)"},
   cyan:{hex:"#62d7d7",glow:"rgba(98,215,215,.5)"},
-  rose:{hex:"#ef7188",glow:"rgba(239,113,136,.5)"}
-  ,amber:{hex:"#f4c46a",glow:"rgba(244,196,106,.5)"}
+  rose:{hex:"#ef7188",glow:"rgba(239,113,136,.5)"},
+  amber:{hex:"#f4c46a",glow:"rgba(244,196,106,.5)"}
 };
 
 window.LEVELS=[
