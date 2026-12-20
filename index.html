@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Kaleido Chronograph</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="app">
+    <header class="topbar">
+      <div>
+        <h1>Kaleido Chronograph</h1>
+        <p>Symmetry-Shard Synchrony Engine</p>
+      </div>
+      <div class="top-actions">
+        <button id="soundBtn" class="icon-btn" aria-label="Toggle sound">♪</button>
+        <button id="helpBtn" class="icon-btn" aria-label="How to play">?</button>
+      </div>
+    </header>
+
+    <section class="game-shell">
+      <aside class="left-panel panel">
+        <div class="panel-heading">
+          <span>CHRONICLE</span>
+          <strong id="levelName">I · Dawn Lattice</strong>
+        </div>
+        <div class="meter">
+          <div class="meter-label"><span>Relays synchronized</span><strong id="relayCount">0 / 4</strong></div>
+          <div class="meter-track"><div id="relayProgress"></div></div>
+        </div>
+        <div class="beat-card">
+          <span>MASTER BEAT</span>
+          <div id="beatDots" class="beat-dots"></div>
+        </div>
+        <div id="relayList" class="relay-list"></div>
+        <div class="axis-card">
+          <span>SYMMETRY AXIS</span>
+          <strong id="axisStatus">Misaligned</strong>
+        </div>
+      </aside>
+
+      <div class="canvas-column">
+        <div class="canvas-wrap">
+          <canvas id="gameCanvas" aria-label="Kaleido Chronograph game board"></canvas>
+          <div id="toast" class="toast"></div>
+          <div id="resultOverlay" class="overlay hidden">
+            <div class="overlay-card">
+              <small id="resultKicker">CHRONOGRAPH COMPLETE</small>
+              <h2 id="resultTitle">Window synchronized</h2>
+              <p id="resultText"></p>
+              <button id="nextBtn">Next lattice</button>
+            </div>
+          </div>
+        </div>
+        <div class="control-strip">
+          <div class="control-group">
+            <span>Selected shard</span>
+            <strong id="selectedName">None</strong>
+          </div>
+          <button id="rotateLeft" title="Rotate counter-clockwise">↶</button>
+          <button id="rotateRight" title="Rotate clockwise">↷</button>
+          <button id="railOut" title="Move outward">Rail −</button>
+          <button id="railIn" title="Move inward">Rail +</button>
+          <button id="splitBtn" class="accent">Split shard</button>
+          <button id="realignBtn">Realign axis</button>
+        </div>
+      </div>
+
+      <aside class="right-panel panel">
+        <div class="panel-heading"><span>NODE CHARGES</span></div>
+        <div id="legend" class="legend"></div>
+        <div class="rule-card">
+          <strong>Rule of the lattice</strong>
+          <p>No rail may hold two shards with the same charge. A relay synchronizes only when its shard is on the target rail and sector, and the master beat reaches its stagger.</p>
+        </div>
+        <button id="pauseBtn" class="wide-btn">Pause chronograph</button>
+        <button id="resetBtn" class="wide-btn">Reset lattice</button>
+      </aside>
+    </section>
+  </main>
+
+  <dialog id="helpDialog">
+    <button id="closeHelp" class="dialog-close" aria-label="Close">×</button>
+    <h2>How to play</h2>
+    <ol>
+      <li>Select a colored node in the rose window.</li>
+      <li>Use rotate buttons to change its sector; Rail −/− + changes its ring.</li>
+      <li>Split creates a second charged shard on the nearest available rail.</li>
+      <li>Realign the symmetry axis to remove the offset shown in the relay targets.</li>
+      <li>Place the required charge, rail, and sector before that relay’s staggered master-beat phase.</li>
+    </ol>
+    <p>The current master beat is shown around the center. Identically charged nodes may share no rail.</p>
+  </dialog>
+
+  <script src="game.js"></script>
+</body>
+</html>

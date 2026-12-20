@@ -1,0 +1,396 @@
+"use strict";
+
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+const $ = id => document.getElementById(id);
+
+const COLORS = {
+  amber: { hex:"#f4c46a", glow:"rgba(244,196,106,.5)" },
+  rose:  { hex:"#ef7188", glow:"rgba(239,113,136,.5)" },
+  cyan:  { hex:"#62d7d7", glow:"rgba(98,215,215,.5)" },
+  violet:{ hex:"#a98be8", glow:"rgba(169,139,232,.5)" }
+};
+
+const LEVELS = [
+  {
+    name:"I · Dawn Lattice",
+    sectors:6, axisOffset:1, shards:[
+      {id:"a",charge:"amber",rail:1,angle:0},
+      {id:"b",charge:"rose",rail:2,angle:2},
+      {id:"c",charge:"cyan",rail:3,angle:4}
+    ],
+    relays:[
+      {id:"r1",charge:"amber",rail:1,angle:1,beat:0},
+      {id:"r2",charge:"rose",rail:2,angle:3,beat:1},
+      {id:"r3",charge:"cyan",rail:3,angle:5,beat:2},
+      {id:"r4",charge:"amber",rail:2,angle:1,beat:3}
+    ]
+  },
+  {
+    name:"II · Ember Rosette",
+    sectors:8, axisOffset:2, shards:[
+      {id:"a",charge:"amber",rail:1,angle:1},
+      {id:"b",charge:"rose",rail:2,angle:5},
+      {id:"c",charge:"cyan",rail:3,angle:6},
+      {id:"d",charge:"violet",rail:1,angle:5}
+    ],
+    relays:[
+      {id:"r1",charge:"amber",rail:1,angle:1,beat:0},
+      {id:"r2",charge:"rose",rail:3,angle:5,beat:1},
+      {id:"r3",charge:"cyan",rail:3,angle:2,beat:2},
+      {id:"r4",charge:"violet",rail:2,angle:7,beat:3}
+    ]
+  },
+  {
+    name:"III · Nocturne Crown",
+    sectors:8, axisOffset:3, shards:[
+      {id:"a",charge:"amber",rail:1,angle:0},
+      {id:"b",charge:"rose",rail:2,angle:2},
+      {id:"c",charge:"cyan",rail:3,angle:4},
+      {id:"d",charge:"violet",rail:1,angle:6}
+    ],
+    relays:[
+      {id:"r1",charge:"amber",rail:2,angle:7,beat:0},
+      {id:"r2",charge:"rose",rail:1,angle:5,beat:1},
+      {id:"r3",charge:"cyan",rail:2,angle:3,beat:2},
+      {id:"r4",charge:"violet",rail:3,angle:1,beat:3}
+    ]
+  }
+];
+
+let levelIndex = 0;
+let state;
+let selectedId = null;
+let beat = 0;
+let paused = false;
+let sound = true;
+let lastTime = performance.now();
+let beatAccumulator = 0;
+let toastTimer;
+
+function cloneLevel(level) {
+  return {
+    name:level.name,
+    sectors:level.sectors,
+    axisOffset:level.axisOffset,
+    axisInitial:level.axisOffset,
+    shards:level.shards.map(s => ({...s, origin:s.id, split:false})),
+    relays:level.relays.map(r => ({...r,synced:false}))
+  };
+}
+
+function resetLevel() {
+  state = cloneLevel(LEVELS[levelIndex]);
+  selectedId = state.shards[0]?.id || null;
+  beat = 0;
+  beatAccumulator = 0;
+  paused = false;
+  $("pauseBtn").textContent = "Pause chronograph";
+  $("resultOverlay").classList.add("hidden");
+  updateUI();
+}
+
+function resizeCanvas() {
+  const rect = canvas.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(rect.width*dpr);
+  canvas.height = Math.round(rect.height*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  draw();
+}
+
+function boardGeometry() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const cx = w/2, cy = h/2;
+  const radius = Math.min(w,h)*.43;
+  return {w,h,cx,cy,radius};
+}
+
+function polar(cx,cy,r,sector) {
+  const count = state.sectors;
+  const angle = (sector/count)*Math.PI*2 - Math.PI/2;
+  return {x:cx+Math.cos(angle)*r,y:cy+Math.sin(angle)*r};
+}
+
+function railRadius(g, rail) {
+  return g.radius*(0.34 + rail*0.21);
+}
+
+function effectiveAngle(shard) {
+  return mod(shard.angle + state.axisOffset, state.sectors);
+}
+
+function mod(n,m){ return ((n%m)+m)%m; }
+
+function draw() {
+  if (!state) return;
+  const g = boardGeometry();
+  ctx.clearRect(0,0,g.w,g.h);
+  ctx.fillStyle="#090d18";
+  ctx.fillRect(0,0,g.w,g.h);
+
+  drawRoseWindow(g);
+  drawRelays(g);
+  drawShards(g);
+  drawBeatCenter(g);
+}
+
+function drawRoseWindow(g) {
+  ctx.save();
+  ctx.translate(g.cx,g.cy);
+
+  ctx.beginPath(); ctx.arc(0,0,g.radius+8,0,Math.PI*2);
+  ctx.strokeStyle="#7890bd"; ctx.lineWidth=3; ctx.stroke();
+  ctx.beginPath(); ctx.arc(0,0,g.radius+18,0,Math.PI*2);
+  ctx.strokeStyle="rgba(126,147,190,.25)"; ctx.lineWidth=1; ctx.stroke();
+
+  for (let rail=1; rail<=3; rail++) {
+    const r=railRadius(g,rail);
+    ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);
+    ctx.strokeStyle="rgba(181,199,235,.36)";ctx.lineWidth=rail===2?2:1.5;ctx.stroke();
+  }
+
+  for(let i=0;i<state.sectors;i++){
+    const p=polar(0,0,g.radius+8,i);
+    ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(p.x,p.y);
+    ctx.strokeStyle="rgba(145,166,211,.23)";ctx.lineWidth=1;ctx.stroke();
+  }
+
+  for(let i=0;i<state.sectors;i++){
+    const a=i/state.sectors*Math.PI*2-Math.PI/2;
+    const inner=g.radius*.15, outer=g.radius*.98;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a)*inner,Math.sin(a)*inner);
+    ctx.lineTo(Math.cos(a)*outer,Math.sin(a)*outer);
+    ctx.strokeStyle=i%2?"rgba(98,215,215,.13)":"rgba(244,196,106,.13)";
+    ctx.stroke();
+  }
+
+  ctx.rotate(state.axisOffset/state.sectors*Math.PI*2);
+  ctx.beginPath();ctx.moveTo(-g.radius*.98,0);ctx.lineTo(g.radius*.98,0);
+  ctx.moveTo(0,-g.radius*.98);ctx.lineTo(0,g.radius*.98);
+  ctx.strokeStyle="rgba(235,214,158,.25)";ctx.setLineDash([5,8]);ctx.stroke();
+  ctx.restore();
+}
+
+function drawRelays(g) {
+  state.relays.forEach((relay,index)=>{
+    const r=railRadius(g,relay.rail);
+    const p=polar(g.cx,g.cy,r,relay.angle);
+    const col=COLORS[relay.charge].hex;
+    ctx.save();
+    ctx.translate(p.x,p.y);
+    ctx.beginPath();
+    ctx.arc(0,0,11,0,Math.PI*2);
+    ctx.fillStyle=relay.synced?"rgba(108,215,185,.3)":`rgba(20,25,45,.95)`;
+    ctx.fill();
+    ctx.strokeStyle=relay.synced?"#83e3c8":col;ctx.lineWidth=relay.synced?3:1.5;ctx.stroke();
+    ctx.beginPath();
+    for(let i=0;i<6;i++){
+      const a=i*Math.PI/3;
+      const x=Math.cos(a)*6,y=Math.sin(a)*6;
+      i?ctx.lineTo(x,y):ctx.moveTo(x,y);
+    }
+    ctx.closePath();ctx.strokeStyle=col;ctx.globalAlpha=.7;ctx.stroke();
+    ctx.restore();
+
+    ctx.fillStyle=relay.synced?"#83e3c8":"#8d99bb";
+    ctx.font="9px monospace";ctx.textAlign="center";
+    ctx.fillText(relay.synced?"✓":"·"+relay.beat,p.x,p.y+25);
+  });
+}
+
+function drawShards(g) {
+  state.shards.forEach(shard=>{
+    const r=railRadius(g,shard.rail);
+    const a=effectiveAngle(shard);
+    const p=polar(g.cx,g.cy,r,a);
+    const col=COLORS[shard.charge];
+    ctx.save();
+    ctx.translate(p.x,p.y);
+    if(selectedId===shard.id){
+      ctx.beginPath();ctx.arc(0,0,17,0,Math.PI*2);
+      ctx.strokeStyle="#fff2c4";ctx.lineWidth=1.5;ctx.setLineDash([3,3]);ctx.stroke();
+    }
+    ctx.shadowColor=col.glow;ctx.shadowBlur=18;
+    ctx.beginPath();
+    for(let i=0;i<6;i++){
+      const angle=i*Math.PI/3+Math.PI/6;
+      const radius=shard.split?10:12;
+      const x=Math.cos(angle)*radius,y=Math.sin(angle)*radius;
+      i?ctx.lineTo(x,y):ctx.moveTo(x,y);
+    }
+    ctx.closePath();ctx.fillStyle=col.hex;ctx.fill();
+    ctx.shadowBlur=0;ctx.strokeStyle="rgba(255,255,255,.8)";ctx.lineWidth=1;ctx.stroke();
+    ctx.restore();
+  });
+}
+
+function drawBeatCenter(g) {
+  ctx.save();
+  ctx.translate(g.cx,g.cy);
+  ctx.beginPath();ctx.arc(0,0,g.radius*.18,0,Math.PI*2);
+  ctx.fillStyle="#11172b";ctx.fill();ctx.strokeStyle="#7181aa";ctx.stroke();
+  ctx.beginPath();ctx.arc(0,0,g.radius*.18*(.72+.28*(beatAccumulator/1400)),0,Math.PI*2);
+  ctx.strokeStyle="rgba(246,202,112,.35)";ctx.stroke();
+  ctx.fillStyle="#f1ce83";ctx.font="bold 18px Georgia";ctx.textAlign="center";ctx.textBaseline="middle";
+  ctx.fillText(String(beat),0,1);
+  ctx.restore();
+}
+
+function updateUI() {
+  if (!state) return;
+  const synced=state.relays.filter(r=>r.synced).length;
+  $("relayCount").textContent=`${synced} / ${state.relays.length}`;
+  $("relayProgress").style.width=`${synced/state.relays.length*100}%`;
+  $("levelName").textContent=state.name;
+  $("axisStatus").textContent=state.axisOffset===0?"Aligned":"Misaligned";
+  $("axisStatus").className=state.axisOffset===0?"aligned":"";
+  $("beatDots").innerHTML="";
+  for(let i=0;i<4;i++){
+    const dot=document.createElement("i");dot.className="beat-dot"+(i===beat?" active":"");
+    $("beatDots").appendChild(dot);
+  }
+  $("relayList").innerHTML="";
+  state.relays.forEach(r=>{
+    const row=document.createElement("div");row.className="relay-row"+(r.synced?" synced":"");
+    row.innerHTML=`<i class="relay-swatch" style="background:${COLORS[r.charge].hex};color:${COLORS[r.charge].hex}"></i>
+      <div><b>${r.charge} · R${r.rail} S${r.angle+1}</b><small>stagger ${r.beat}</small></div>
+      <span class="phase">${r.synced?"SYNC":"◆"}</span>`;
+    $("relayList").appendChild(row);
+  });
+  $("legend").innerHTML=Object.entries(COLORS).map(([name,c])=>`<div class="legend-row"><i class="legend-dot" style="background:${c.hex};color:${c.hex}"></i>${name}</div>`).join("");
+  const sel=state.shards.find(s=>s.id===selectedId);
+  $("selectedName").textContent=sel?`${sel.charge} shard · R${sel.rail} S${effectiveAngle(sel)+1}`:"None";
+  draw();
+}
+
+function canPlaceCharge(charge,rail,excludeId) {
+  return !state.shards.some(s=>s.id!==excludeId && s.charge===charge && s.rail===rail);
+}
+
+function toast(message) {
+  const el=$("toast");el.textContent=message;el.classList.add("show");
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),1800);
+}
+
+function moveSelectedRail(delta) {
+  const s=state.shards.find(x=>x.id===selectedId); if(!s)return;
+  const target=s.rail+delta;
+  if(target<1||target>3){toast("No rail beyond the rose boundary");return;}
+  if(!canPlaceCharge(s.charge,target,s.id)){toast("That rail already holds this charge");return;}
+  s.rail=target;updateUI();
+}
+
+function rotateSelected(delta) {
+  const s=state.shards.find(x=>x.id===selectedId); if(!s)return;
+  s.angle=mod(s.angle+delta,state.sectors);updateUI();
+}
+
+function splitSelected() {
+  const s=state.shards.find(x=>x.id===selectedId);if(!s)return;
+  if(state.shards.filter(x=>x.origin===s.origin).length>=2){toast("This shard family has already split");return;}
+  const choices=[s.rail-1,s.rail+1].filter(r=>r>=1&&r<=3&&canPlaceCharge(s.charge,r,s.id));
+  if(!choices.length){toast("No valid adjacent rail");return;}
+  let target=choices.includes(s.rail+1)?s.rail+1:choices[0];
+  const clone={...s,id:`${s.origin}-split-${Date.now()}`,rail:target,split:true};
+  state.shards.push(clone);selectedId=clone.id;
+  tone(480,.09);toast("Symmetry shard split");updateUI();
+}
+
+function realign() {
+  state.axisOffset=0;tone(320,.12);toast("Symmetry axis realigned");updateUI();
+}
+
+function syncRelays() {
+  let newly=0;
+  state.relays.forEach(r=>{
+    if(r.synced||r.beat!==beat)return;
+    const match=state.shards.some(s=>s.charge===r.charge&&s.rail===r.rail&&effectiveAngle(s)===r.angle);
+    if(match){r.synced=true;newly++;tone(660,.14);}
+  });
+  if(newly) toast(`${newly} relay${newly>1?"s":""} synchronized`);
+  updateUI();
+  if(state.relays.every(r=>r.synced)) finishLevel();
+}
+
+function finishLevel() {
+  paused=true;
+  setTimeout(()=>{
+    $("resultOverlay").classList.remove("hidden");
+    const last=levelIndex===LEVELS.length-1;
+    $("resultKicker").textContent=last?"ALL WINDOWS COMPLETE":"CHRONOGRAPH COMPLETE";
+    $("resultTitle").textContent=last?"Master harmony restored":"Window synchronized";
+    $("resultText").textContent=last?"Every rose window now turns in perfect time.":"The lattice holds. Advance to the next symmetry.";
+    $("nextBtn").textContent=last?"Play again":"Next lattice";
+  },500);
+}
+
+function tick(now) {
+  const dt=Math.min(now-lastTime,50);lastTime=now;
+  if(!paused){
+    beatAccumulator+=dt;
+    if(beatAccumulator>=1400){
+      beatAccumulator-=1400;beat=(beat+1)%4;syncRelays();updateUI();
+    }
+  }
+  draw();
+  requestAnimationFrame(tick);
+}
+
+function tone(freq,duration) {
+  if(!sound)return;
+  try{
+    const ac=tone.ac||(tone.ac=new (window.AudioContext||window.webkitAudioContext)());
+    const osc=ac.createOscillator(),gain=ac.createGain();
+    osc.frequency.value=freq;osc.type="sine";gain.gain.setValueAtTime(.035,ac.currentTime);
+    gain.gain.exponentialRampToValueAtTime(.001,ac.currentTime+duration);
+    osc.connect(gain).connect(ac.destination);osc.start();osc.stop(ac.currentTime+duration);
+  }catch{}
+}
+
+canvas.addEventListener("click",e=>{
+  const rect=canvas.getBoundingClientRect(),g=boardGeometry();
+  const x=e.clientX-rect.left,y=e.clientY-rect.top;
+  let closest=null,best=24*24;
+  state.shards.forEach(s=>{
+    const p=polar(g.cx,g.cy,railRadius(g,s.rail),effectiveAngle(s));
+    const d=(p.x-x)**2+(p.y-y)**2;
+    if(d<best){best=d;closest=s;}
+  });
+  if(closest){selectedId=closest.id;updateUI();tone(220,.05);}
+});
+
+$("rotateLeft").onclick=()=>rotateSelected(-1);
+$("rotateRight").onclick=()=>rotateSelected(1);
+$("railOut").onclick=()=>moveSelectedRail(-1);
+$("railIn").onclick=()=>moveSelectedRail(1);
+$("splitBtn").onclick=splitSelected;
+$("realignBtn").onclick=realign;
+$("resetBtn").onclick=resetLevel;
+$("pauseBtn").onclick=()=>{
+  paused=!paused;$("pauseBtn").textContent=paused?"Resume chronograph":"Pause chronograph";
+};
+$("soundBtn").onclick=()=>{$("soundBtn").textContent=sound?"♪":"×";sound=!sound;};
+$("helpBtn").onclick=()=> $("helpDialog").showModal();
+$("closeHelp").onclick=()=> $("helpDialog").close();
+$("nextBtn").onclick=()=>{
+  if(levelIndex===LEVELS.length-1)levelIndex=0;else levelIndex++;
+  resetLevel();
+};
+
+window.addEventListener("keydown",e=>{
+  if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"," ","r","s"].includes(e.key))e.preventDefault();
+  if(e.key==="ArrowLeft")rotateSelected(-1);
+  if(e.key==="ArrowRight")rotateSelected(1);
+  if(e.key==="ArrowUp")moveSelectedRail(-1);
+  if(e.key==="ArrowDown")moveSelectedRail(1);
+  if(e.key.toLowerCase()==="r")realign();
+  if(e.key.toLowerCase()==="s")splitSelected();
+  if(e.key===" ") { paused=!paused; $("pauseBtn").textContent=paused?"Resume chronograph":"Pause chronograph"; }
+});
+
+window.addEventListener("resize",resizeCanvas);
+resetLevel();
+resizeCanvas();
+requestAnimationFrame(tick);
