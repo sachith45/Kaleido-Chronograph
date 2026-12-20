@@ -174,6 +174,8 @@ let toastTimer;
 let victoryActive=false;
 let victoryStart=0;
 let victoryParticles=[];
+let relayEffects=[];
+let masterRelayActive=false;
 
 const GAME_STATES=Object.freeze({
   MENU:"MENU",
@@ -256,6 +258,8 @@ function resetLevel() {
   paused = false;
   victoryActive=false;
   victoryParticles=[];
+  relayEffects=[];
+  masterRelayActive=false;
   state.axisVisualOffset=state.axisOffset;
   state.axisTarget=state.axisOffset;
   $("pauseBtn").textContent = "Pause chronograph";
@@ -524,10 +528,10 @@ function drawRelays(g) {
     ctx.save();
     ctx.translate(p.x,p.y);
     ctx.beginPath();
-    ctx.arc(0,0,11,0,Math.PI*2);
-    ctx.fillStyle=relay.synced?"rgba(108,215,185,.3)":`rgba(20,25,45,.95)`;
+    ctx.arc(0,0,relay===state.relays[0]?13:11,0,Math.PI*2);
+    ctx.fillStyle=relay.synced?"rgba(108,215,185,.3)":relay.masterActive?"rgba(246,202,112,.25)":`rgba(20,25,45,.95)`;
     ctx.fill();
-    ctx.strokeStyle=relay.synced?"#83e3c8":col;ctx.lineWidth=relay.synced?3:1.5;ctx.stroke();
+    ctx.strokeStyle=relay.synced?"#83e3c8":relay.masterActive?"#fff1a6":"#f1c66f";ctx.lineWidth=relay.synced?3:2;ctx.stroke();
     ctx.beginPath();
     for(let i=0;i<6;i++){
       const a=i*Math.PI/3;
@@ -539,7 +543,37 @@ function drawRelays(g) {
 
     ctx.fillStyle=relay.synced?"#83e3c8":"#8d99bb";
     ctx.font="9px monospace";ctx.textAlign="center";
-    ctx.fillText(relay.synced?"✓":"·"+relay.beat,p.x,p.y+25);
+    ctx.fillText(relay.synced?"✓":`T${relay.angle+1} · B${relay.beat===beat?"*":relay.beat}`,p.x,p.y+25);
+  });
+  if(masterRelayActive&&state.masterRelay){
+    const relay=state.masterRelay,r=railRadius(g,relay.rail),p=polar(g.cx,g.cy,r,relay.angle);
+    ctx.save();ctx.translate(p.x,p.y);
+    ctx.beginPath();ctx.arc(0,0,18,0,Math.PI*2);
+    ctx.fillStyle=relay.synced?"rgba(108,215,185,.35)": "rgba(246,202,112,.2)";
+    ctx.fill();ctx.strokeStyle=relay.synced?"#83e3c8":"#fff1a6";ctx.lineWidth=3;ctx.stroke();
+    ctx.beginPath();ctx.arc(0,0,7,0,Math.PI*2);ctx.fillStyle="#f6ca70";ctx.fill();
+    ctx.restore();
+  }
+  drawRelayEffects(g);
+}
+
+function drawRelayEffects(g) {
+  const now=performance.now();
+  relayEffects=relayEffects.filter(effect=>now-effect.start<900);
+  relayEffects.forEach(effect=>{
+    const relay=effect.relayId==="master"?state.masterRelay:state.relays.find(r=>r.id===effect.relayId);
+    if(!relay)return;
+    const r=railRadius(g,relay.rail),p=polar(g.cx,g.cy,r,relay.angle);
+    const age=(now-effect.start)/900;
+    ctx.save();ctx.translate(p.x,p.y);
+    ctx.beginPath();ctx.arc(0,0,18+age*55,0,Math.PI*2);
+    ctx.strokeStyle=`rgba(255,233,158,${1-age})`;ctx.lineWidth=5*(1-age);ctx.stroke();
+    for(let i=0;i<18;i++){
+      const angle=i/18*Math.PI*2,dist=12+age*65;
+      ctx.beginPath();ctx.arc(Math.cos(angle)*dist,Math.sin(angle)*dist,2*(1-age)+1,0,Math.PI*2);
+      ctx.fillStyle=i%2?"#fff1a6":"#76ddd7";ctx.fill();
+    }
+    ctx.restore();
   });
 }
 
@@ -674,11 +708,45 @@ function syncRelays() {
       if(next<0||r!==state.relays[next])return;
     }
     const match=state.shards.some(s=>s.charge===r.charge&&s.rail===r.rail&&effectiveAngle(s)===r.angle);
-    if(match){r.synced=true;newly++;tone(660,.14);}
+    if(match){r.synced=true;newly++;relayEffects.push({relayId:r.id,start:performance.now()});tone(660,.14);}
   });
   if(newly) toast(`${newly} relay${newly>1?"s":""} synchronized`);
   updateUI();
-  if(state.relays.every(r=>r.synced)) finishLevel();
+  activateMasterRelay();
+  if(state.relays.every(r=>r.synced)&&(!state.masterRelay||state.masterRelay.synced)) finishLevel();
+}
+
+function activateMasterRelay() {
+  if(state.relays.every(r=>r.synced)&&!masterRelayActive){
+    masterRelayActive=true;
+    state.masterRelay={id:"master",charge:"gold",rail:2,angle:0,beat:beat,master:true,synced:false};
+    toast("Master relay activated");
+  }
+}
+
+function syncSelectedRelay() {
+  if(!state)return;
+  if(masterRelayActive&&state.masterRelay&&!state.masterRelay.synced&&state.relays.every(r=>r.synced)){
+    const master=state.masterRelay;
+    const match=state.shards.some(s=>s.charge==="amber"&&s.rail===master.rail&&effectiveAngle(s)===master.angle);
+    if(!match){toast("Master relay target is not aligned");return;}
+    master.synced=true;
+    relayEffects.push({relayId:"master",start:performance.now()});
+    tone(880,.22);toast("Master relay synchronized");updateUI();finishLevel();
+    return;
+  }
+  const relay=state.relays.find(r=>!r.synced&&r.beat===beat);
+  if(!relay){toast("No relay awaits this beat");return;}
+  if(state.sequence){
+    const first=state.relays.find(r=>!r.synced);
+    if(first&&relay.id!==first.id){toast("Complete relays in sequence");return;}
+  }
+  const match=state.shards.some(s=>s.charge===relay.charge&&s.rail===relay.rail&&effectiveAngle(s)===relay.angle);
+  if(!match){toast("Relay target is not aligned");return;}
+  relay.synced=true;
+  relayEffects.push({relayId:relay.id,start:performance.now()});
+  tone(660,.14);toast("Relay synchronized");updateUI();activateMasterRelay();
+  if(masterRelayActive&&state.masterRelay&&state.masterRelay.synced)finishLevel();
 }
 
 function finishLevel() {
@@ -785,6 +853,7 @@ $("railOut").onclick=()=>moveSelectedRail(-1);
 $("railIn").onclick=()=>moveSelectedRail(1);
 $("splitBtn").onclick=splitSelected;
 $("realignBtn").onclick=realign;
+$("syncBtn").onclick=syncSelectedRelay;
 $("restartBtn").onclick=()=>resetLevel();
 $("resetBtn").onclick=resetLevel;
 $("pauseBtn").onclick=()=>{
