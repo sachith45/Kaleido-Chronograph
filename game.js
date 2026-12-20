@@ -721,9 +721,13 @@ function tick(now,delta) {
     if(beatAccumulator>=state.beatInterval){
       beatAccumulator-=state.beatInterval;
       beat=(beat+1)%4;
-      if(state.rotatingAxis)state.axisOffset=mod(state.axisOffset+1,state.sectors);
+      if(state.rotatingAxis){
+        state.axisTarget=mod((state.axisTarget??state.axisOffset)+1,state.sectors);
+        state.axisOffset=state.axisTarget;
+      }
       if(state.rapidlyShifting){
-        state.axisOffset=mod(state.axisOffset+1,state.sectors);
+        state.axisTarget=mod((state.axisTarget??state.axisOffset)+1,state.sectors);
+        state.axisOffset=state.axisTarget;
         state.axisSecondary=mod(state.axisSecondary-1,state.sectors);
         state.axisTertiary=mod(state.axisTertiary+2,state.sectors);
       }
