@@ -66,6 +66,7 @@ button { font: inherit; }
 .pause-card p { color:#c8ae70;letter-spacing:.2em;text-transform:uppercase;font-size:9px; }
 .pause-card h2 { font-family:Georgia,serif;font-size:36px;font-weight:400;margin:8px 0 20px; }
 .pause-card button { width:100%;margin-top:8px; }
+.complete-stars { color:#f4c46a;font-size:32px;letter-spacing:.18em;margin:12px 0; }
 
 .topbar {
   height: 68px;

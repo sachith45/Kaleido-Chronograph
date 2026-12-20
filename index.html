@@ -33,8 +33,28 @@
       <div class="pause-card">
         <p>Chronograph halted</p>
         <h2>Paused</h2>
-        <button id="resumeBtn">Resume</button>
+        <button id="resumeBtn">Continue</button>
         <button id="pauseMenuBtn">Main Menu</button>
+      </div>
+    </section>
+
+    <section id="levelCompleteScreen" class="pause-screen hidden" aria-label="Level complete">
+      <div class="pause-card">
+        <p>Chronograph synchronized</p><h2>Level Complete</h2>
+        <div id="completeStars" class="complete-stars">★ ★ ★</div>
+        <p>Score: <strong id="completeScore">0</strong> · Moves: <strong id="completeMoves">0</strong></p>
+        <button id="nextLevelBtn">Next Level</button>
+        <button id="completeRestartBtn">Restart</button>
+        <button id="completeMenuBtn">Main Menu</button>
+      </div>
+    </section>
+
+    <section id="gameOverScreen" class="pause-screen hidden" aria-label="Game over">
+      <div class="pause-card">
+        <p id="gameOverReason">Chronograph halted</p><h2>Game Over</h2>
+        <p>Score: <strong id="gameOverScore">0</strong></p>
+        <button id="gameOverRestartBtn">Restart</button>
+        <button id="gameOverMenuBtn">Main Menu</button>
       </div>
     </section>
 
