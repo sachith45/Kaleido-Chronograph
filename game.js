@@ -644,12 +644,12 @@ function splitSelected() {
   const choices=[s.rail-1,s.rail+1].filter(r=>r>=1&&r<=state.rails&&canPlaceCharge(s.charge,r,s.id));
   if(!choices.length){toast("No valid adjacent rail");return;}
   let target=choices.includes(s.rail+1)?s.rail+1:choices[0];
-  if(!spendMove())return;
   const uniqueId=`${s.origin}-split-${Date.now()}`;
   const clone={...s,id:uniqueId,rail:target,angle:mod(-s.angle+2*(state.axisOffset||0),state.sectors),mirror:true,split:true};
   const proposed=[...state.shards,clone];
   const conflict=proposed.some((a,i)=>proposed.some((b,j)=>j>i&&a.charge===b.charge&&a.rail===b.rail));
   if(conflict){toast("Split rejected: charge conflict");return;}
+  if(!spendMove())return;
   state.shards.push(clone);selectedId=clone.id;
   tone(480,.09);toast("Symmetry shard split");updateUI();
 }
