@@ -13,17 +13,14 @@ const COLORS = {
 
 const LEVELS = [
   {
-    name:"I · Dawn Lattice",
-    sectors:6, axisOffset:1, shards:[
+    name:"I · Symmetry Awakening",
+    sectors:6, rails:2, axisOffset:0, beatInterval:6000, shards:[
       {id:"a",charge:"amber",rail:1,angle:0},
-      {id:"b",charge:"rose",rail:2,angle:2},
-      {id:"c",charge:"cyan",rail:3,angle:4}
+      {id:"b",charge:"rose",rail:2,angle:3}
     ],
     relays:[
       {id:"r1",charge:"amber",rail:1,angle:1,beat:0},
-      {id:"r2",charge:"rose",rail:2,angle:3,beat:1},
-      {id:"r3",charge:"cyan",rail:3,angle:5,beat:2},
-      {id:"r4",charge:"amber",rail:2,angle:1,beat:3}
+      {id:"r2",charge:"amber",rail:2,angle:4,beat:1}
     ]
   },
   {
@@ -72,6 +69,8 @@ function cloneLevel(level) {
   return {
     name:level.name,
     sectors:level.sectors,
+    rails:level.rails||3,
+    beatInterval:level.beatInterval||1400,
     axisOffset:level.axisOffset,
     axisInitial:level.axisOffset,
     shards:level.shards.map(s => ({...s, origin:s.id, split:false})),
@@ -144,7 +143,7 @@ function drawRoseWindow(g) {
   ctx.beginPath(); ctx.arc(0,0,g.radius+18,0,Math.PI*2);
   ctx.strokeStyle="rgba(126,147,190,.25)"; ctx.lineWidth=1; ctx.stroke();
 
-  for (let rail=1; rail<=3; rail++) {
+  for (let rail=1; rail<=state.rails; rail++) {
     const r=railRadius(g,rail);
     ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);
     ctx.strokeStyle="rgba(181,199,235,.36)";ctx.lineWidth=rail===2?2:1.5;ctx.stroke();
@@ -277,7 +276,7 @@ function toast(message) {
 function moveSelectedRail(delta) {
   const s=state.shards.find(x=>x.id===selectedId); if(!s)return;
   const target=s.rail+delta;
-  if(target<1||target>3){toast("No rail beyond the rose boundary");return;}
+  if(target<1||target>state.rails){toast("No rail beyond the rose boundary");return;}
   if(!canPlaceCharge(s.charge,target,s.id)){toast("That rail already holds this charge");return;}
   s.rail=target;updateUI();
 }
@@ -290,7 +289,7 @@ function rotateSelected(delta) {
 function splitSelected() {
   const s=state.shards.find(x=>x.id===selectedId);if(!s)return;
   if(state.shards.filter(x=>x.origin===s.origin).length>=2){toast("This shard family has already split");return;}
-  const choices=[s.rail-1,s.rail+1].filter(r=>r>=1&&r<=3&&canPlaceCharge(s.charge,r,s.id));
+  const choices=[s.rail-1,s.rail+1].filter(r=>r>=1&&r<=state.rails&&canPlaceCharge(s.charge,r,s.id));
   if(!choices.length){toast("No valid adjacent rail");return;}
   let target=choices.includes(s.rail+1)?s.rail+1:choices[0];
   const clone={...s,id:`${s.origin}-split-${Date.now()}`,rail:target,split:true};
@@ -330,8 +329,8 @@ function tick(now) {
   const dt=Math.min(now-lastTime,50);lastTime=now;
   if(!paused){
     beatAccumulator+=dt;
-    if(beatAccumulator>=1400){
-      beatAccumulator-=1400;beat=(beat+1)%4;syncRelays();updateUI();
+    if(beatAccumulator>=state.beatInterval){
+      beatAccumulator-=state.beatInterval;beat=(beat+1)%4;syncRelays();updateUI();
     }
   }
   draw();
