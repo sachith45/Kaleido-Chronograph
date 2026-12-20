@@ -4,12 +4,7 @@ const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 const $ = id => document.getElementById(id);
 
-const COLORS = {
-  amber: { hex:"#f4c46a", glow:"rgba(244,196,106,.5)" },
-  rose:  { hex:"#ef7188", glow:"rgba(239,113,136,.5)" },
-  cyan:  { hex:"#62d7d7", glow:"rgba(98,215,215,.5)" },
-  violet:{ hex:"#a98be8", glow:"rgba(169,139,232,.5)" }
-};
+const COLORS = window.COLORS;
 
 class Rail {
   constructor(id, type, position, slots=8) {
@@ -78,6 +73,7 @@ const NODE_COLORS={
 window.ChronographRail=Rail;
 window.ChronographNode=NodeModel;
 
+/* Legacy in-file level data retained only as a reference.
 const LEVELS = [
   {
     name:"I · Symmetry Awakening",
@@ -163,6 +159,8 @@ const LEVELS = [
     ]
   }
 ];
+*/
+const LEVELS=window.LEVELS;
 
 let levelIndex = 0;
 let state;
@@ -215,21 +213,36 @@ function buildLevelSelect() {
 }
 
 function cloneLevel(level) {
+  const railIndex=id=>{
+    const rails=level.rails||[];
+    const found=rails.findIndex(r=>typeof r==="object"?r.id===id:r===Number(String(id).split("-").pop()));
+    return found>=0?found+1:Math.max(1,Number(String(id).split("-").pop())||1);
+  };
+  const schemaNodes=level.nodes||level.shards;
+  const schemaRelays=level.relays||[];
+  const railCount=(level.rails||[]).length||(level.railsCount||level.rails||3);
+  const normalizedNodes=(schemaNodes||[]).map(n=>n.railId?{
+    ...n,id:n.id,charge:n.charge==="gold"?"amber":n.charge,rail:railIndex(n.railId),angle:n.slot
+  }:n);
+  const normalizedRelays=schemaRelays.map(r=>r.railId?{
+    ...r,charge:r.charge==="gold"?"amber":r.charge,rail:railIndex(r.railId),angle:r.slot
+  }:r);
   return {
     name:level.name,
-    sectors:level.sectors,
-    rails:level.rails||3,
-    beatInterval:level.beatInterval||1400,
+    sectors:level.sectors||(level.rails?.[0]?.slots)||6,
+    rails:railCount,
+    beatInterval:level.beat?.interval||level.beatInterval||1400,
     rotatingAxis:Boolean(level.rotatingAxis),
     sequence:Boolean(level.sequence),
-    axisOffset:level.axisOffset,
-    axisInitial:level.axisOffset,
+    axisOffset:level.axes?.[0]?.offset||level.axisOffset||0,
+    axisInitial:level.axes?.[0]?.offset||level.axisOffset||0,
     axisSecondary:level.axisSecondary||0,
     axisTertiary:level.axisTertiary||0,
     rapidlyShifting:Boolean(level.rapidlyShifting),
-    adjustmentMoves:level.adjustmentLimit||null,
-    shards:level.shards.map(s => ({...s, origin:s.id, split:false})),
-    relays:level.relays.map(r => ({...r,synced:false}))
+    adjustmentMoves:level.movesLimit||level.adjustmentLimit||null,
+    moveLimit:level.movesLimit||null,
+    shards:normalizedNodes.map(s => ({...s, origin:s.id, split:false})),
+    relays:normalizedRelays.map(r => ({...r,synced:false}))
   };
 }
 
@@ -729,6 +742,7 @@ $("railOut").onclick=()=>moveSelectedRail(-1);
 $("railIn").onclick=()=>moveSelectedRail(1);
 $("splitBtn").onclick=splitSelected;
 $("realignBtn").onclick=realign;
+$("restartBtn").onclick=()=>resetLevel();
 $("resetBtn").onclick=resetLevel;
 $("pauseBtn").onclick=()=>{
   paused=!paused;$("pauseBtn").textContent=paused?"Resume chronograph":"Pause chronograph";
