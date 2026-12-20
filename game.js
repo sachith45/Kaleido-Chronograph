@@ -25,7 +25,7 @@ const LEVELS = [
   },
   {
     name:"II · Ember Rosette",
-    sectors:8, axisOffset:2, shards:[
+    sectors:8, rails:3, axisOffset:2, shards:[
       {id:"a",charge:"amber",rail:1,angle:1},
       {id:"b",charge:"rose",rail:2,angle:5},
       {id:"c",charge:"cyan",rail:3,angle:6},
@@ -34,8 +34,7 @@ const LEVELS = [
     relays:[
       {id:"r1",charge:"amber",rail:1,angle:1,beat:0},
       {id:"r2",charge:"rose",rail:3,angle:5,beat:1},
-      {id:"r3",charge:"cyan",rail:3,angle:2,beat:2},
-      {id:"r4",charge:"violet",rail:2,angle:7,beat:3}
+      {id:"r3",charge:"violet",rail:2,angle:7,beat:2}
     ]
   },
   {
