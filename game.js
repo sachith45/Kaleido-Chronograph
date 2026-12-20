@@ -72,6 +72,28 @@ const LEVELS = [
       {id:"r4",charge:"violet",rail:4,angle:0,beat:3},
       {id:"r5",charge:"amber",rail:3,angle:5,beat:0}
     ]
+  },
+  {
+    name:"V · Master Chronograph",
+    sectors:10, rails:5, axisOffset:3, axisSecondary:2, axisTertiary:-1,
+    rapidlyShifting:true, sequence:true, beatInterval:850, shards:[
+      {id:"a",charge:"amber",rail:1,angle:0},
+      {id:"b",charge:"rose",rail:2,angle:2},
+      {id:"c",charge:"cyan",rail:3,angle:4},
+      {id:"d",charge:"violet",rail:4,angle:6},
+      {id:"e",charge:"amber",rail:5,angle:8},
+      {id:"f",charge:"rose",rail:3,angle:1},
+      {id:"g",charge:"cyan",rail:1,angle:7},
+      {id:"h",charge:"violet",rail:5,angle:3}
+    ],
+    relays:[
+      {id:"r1",charge:"amber",rail:1,angle:2,beat:0},
+      {id:"r2",charge:"rose",rail:2,angle:4,beat:1},
+      {id:"r3",charge:"cyan",rail:3,angle:6,beat:2},
+      {id:"r4",charge:"violet",rail:4,angle:8,beat:3},
+      {id:"r5",charge:"amber",rail:5,angle:1,beat:0},
+      {id:"r6",charge:"rose",rail:4,angle:3,beat:1}
+    ]
   }
 ];
 
@@ -84,6 +106,9 @@ let sound = true;
 let lastTime = performance.now();
 let beatAccumulator = 0;
 let toastTimer;
+let victoryActive=false;
+let victoryStart=0;
+let victoryParticles=[];
 
 function cloneLevel(level) {
   return {
@@ -96,6 +121,8 @@ function cloneLevel(level) {
     axisOffset:level.axisOffset,
     axisInitial:level.axisOffset,
     axisSecondary:level.axisSecondary||0,
+    axisTertiary:level.axisTertiary||0,
+    rapidlyShifting:Boolean(level.rapidlyShifting),
     adjustmentMoves:level.adjustmentLimit||null,
     shards:level.shards.map(s => ({...s, origin:s.id, split:false})),
     relays:level.relays.map(r => ({...r,synced:false}))
@@ -108,6 +135,8 @@ function resetLevel() {
   beat = 0;
   beatAccumulator = 0;
   paused = false;
+  victoryActive=false;
+  victoryParticles=[];
   $("pauseBtn").textContent = "Pause chronograph";
   $("resultOverlay").classList.add("hidden");
   updateUI();
@@ -136,11 +165,12 @@ function polar(cx,cy,r,sector) {
 }
 
 function railRadius(g, rail) {
-  return g.radius*(0.34 + (rail-1)*0.18);
+  const span=state.rails>1?0.48/(state.rails-1):0;
+  return g.radius*(0.30+(rail-1)*span);
 }
 
 function effectiveAngle(shard) {
-  return mod(shard.angle + state.axisOffset + (state.axisSecondary||0), state.sectors);
+  return mod(shard.angle + state.axisOffset + (state.axisSecondary||0) + (state.axisTertiary||0), state.sectors);
 }
 
 function mod(n,m){ return ((n%m)+m)%m; }
@@ -156,6 +186,7 @@ function draw() {
   drawRelays(g);
   drawShards(g);
   drawBeatCenter(g);
+  if(victoryActive)drawVictory(g);
 }
 
 function drawRoseWindow(g) {
@@ -198,6 +229,36 @@ function drawRoseWindow(g) {
     ctx.beginPath();ctx.moveTo(-g.radius*.92,0);ctx.lineTo(g.radius*.92,0);
     ctx.strokeStyle="rgba(239,113,136,.22)";ctx.stroke();
   }
+  if(state.axisTertiary){
+    ctx.rotate(state.axisTertiary/state.sectors*Math.PI*2);
+    ctx.beginPath();ctx.moveTo(-g.radius*.86,0);ctx.lineTo(g.radius*.86,0);
+    ctx.strokeStyle="rgba(169,139,232,.18)";ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawVictory(g) {
+  if(!victoryStart)victoryStart=performance.now();
+  const elapsed=performance.now()-victoryStart;
+  if(victoryParticles.length===0){
+    for(let i=0;i<80;i++){
+      const angle=Math.random()*Math.PI*2;
+      const speed=1+Math.random()*3;
+      victoryParticles.push({angle,speed,phase:Math.random()*Math.PI*2,color:Object.values(COLORS)[i%4].hex});
+    }
+  }
+  ctx.save();
+  ctx.translate(g.cx,g.cy);
+  victoryParticles.forEach((p,i)=>{
+    const t=elapsed/900;
+    const r=(p.speed*28*t)% (g.radius*.95);
+    const angle=p.angle+t*(i%2?.8:-.8);
+    ctx.beginPath();ctx.arc(Math.cos(angle)*r,Math.sin(angle)*r,2+Math.sin(p.phase+t)*1.5,0,Math.PI*2);
+    ctx.fillStyle=p.color;ctx.globalAlpha=Math.max(0,1-t/3);ctx.fill();
+  });
+  ctx.globalAlpha=Math.min(1,elapsed/700);
+  ctx.beginPath();ctx.arc(0,0,g.radius*(.18+(.08*Math.sin(elapsed/180))),0,Math.PI*2);
+  ctx.strokeStyle="#fff1af";ctx.lineWidth=3;ctx.shadowColor="#f4ca70";ctx.shadowBlur=30;ctx.stroke();
   ctx.restore();
 }
 
@@ -275,7 +336,7 @@ function updateUI() {
   $("relayCount").textContent=`${synced} / ${state.relays.length}`;
   $("relayProgress").style.width=`${synced/state.relays.length*100}%`;
   $("levelName").textContent=state.name;
-  const axesAligned=state.axisOffset===0&&(state.axisSecondary||0)===0;
+  const axesAligned=state.axisOffset===0&&(state.axisSecondary||0)===0&&(state.axisTertiary||0)===0;
   const moves=state.adjustmentMoves!==null?` · ${state.adjustmentMoves} moves`:"";
   $("axisStatus").textContent=(axesAligned?"Aligned":"Misaligned")+moves;
   $("axisStatus").className=axesAligned?"aligned":"";
@@ -336,7 +397,7 @@ function splitSelected() {
 
 function realign() {
   if(!spendMove())return;
-  state.axisOffset=0;state.axisSecondary=0;tone(320,.12);toast("Symmetry axes realigned");updateUI();
+  state.axisOffset=0;state.axisSecondary=0;state.axisTertiary=0;tone(320,.12);toast("Symmetry axes realigned");updateUI();
 }
 
 function spendMove() {
@@ -363,6 +424,11 @@ function syncRelays() {
 
 function finishLevel() {
   paused=true;
+  if(levelIndex===LEVELS.length-1){
+    victoryActive=true;
+    victoryStart=0;
+    victoryParticles=[];
+  }
   setTimeout(()=>{
     $("resultOverlay").classList.remove("hidden");
     const last=levelIndex===LEVELS.length-1;
@@ -381,6 +447,11 @@ function tick(now) {
       beatAccumulator-=state.beatInterval;
       beat=(beat+1)%4;
       if(state.rotatingAxis)state.axisOffset=mod(state.axisOffset+1,state.sectors);
+      if(state.rapidlyShifting){
+        state.axisOffset=mod(state.axisOffset+1,state.sectors);
+        state.axisSecondary=mod(state.axisSecondary-1,state.sectors);
+        state.axisTertiary=mod(state.axisTertiary+2,state.sectors);
+      }
       syncRelays();updateUI();
     }
   }
