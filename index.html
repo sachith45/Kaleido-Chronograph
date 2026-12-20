@@ -8,6 +8,36 @@
 </head>
 <body>
   <main id="app">
+    <section id="mainMenu" class="menu-screen" aria-labelledby="menuTitle">
+      <div class="menu-card">
+        <p class="menu-kicker">A stained-glass chronograph</p>
+        <h1 id="menuTitle">Kaleido<br>Chronograph</h1>
+        <div class="menu-actions">
+          <button id="playBtn" class="menu-primary">Play</button>
+          <button id="continueBtn">Continue</button>
+          <button id="levelSelectBtn">Level Select</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="levelSelect" class="menu-screen hidden" aria-labelledby="levelSelectTitle">
+      <div class="level-select-card">
+        <button id="levelSelectBack" class="menu-back">← Menu</button>
+        <p class="menu-kicker">Choose a lattice</p>
+        <h2 id="levelSelectTitle">Level Select</h2>
+        <div id="levelGrid" class="level-grid"></div>
+      </div>
+    </section>
+
+    <section id="pauseScreen" class="pause-screen hidden" aria-label="Game paused">
+      <div class="pause-card">
+        <p>Chronograph halted</p>
+        <h2>Paused</h2>
+        <button id="resumeBtn">Resume</button>
+        <button id="pauseMenuBtn">Main Menu</button>
+      </div>
+    </section>
+
     <header class="topbar">
       <div>
         <h1>Kaleido Chronograph</h1>

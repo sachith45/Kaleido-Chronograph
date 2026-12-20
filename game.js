@@ -110,6 +110,43 @@ let victoryActive=false;
 let victoryStart=0;
 let victoryParticles=[];
 
+const GAME_STATES=Object.freeze({
+  MENU:"MENU",
+  LEVEL_SELECT:"LEVEL_SELECT",
+  PLAYING:"PLAYING",
+  PAUSED:"PAUSED",
+  LEVEL_COMPLETE:"LEVEL_COMPLETE",
+  GAME_OVER:"GAME_OVER",
+  VICTORY:"VICTORY"
+});
+let gameState=GAME_STATES.MENU;
+
+function setGameState(next) {
+  gameState=next;
+  $("mainMenu").classList.toggle("hidden",next!==GAME_STATES.MENU);
+  $("levelSelect").classList.toggle("hidden",next!==GAME_STATES.LEVEL_SELECT);
+  $("pauseScreen").classList.toggle("hidden",next!==GAME_STATES.PAUSED);
+  if(next===GAME_STATES.PLAYING)paused=false;
+}
+
+function startLevel(index) {
+  levelIndex=Math.max(0,Math.min(index,LEVELS.length-1));
+  resetLevel();
+  setGameState(GAME_STATES.PLAYING);
+  draw();
+}
+
+function buildLevelSelect() {
+  $("levelGrid").innerHTML="";
+  LEVELS.forEach((level,index)=>{
+    const button=document.createElement("button");
+    button.textContent=index+1;
+    button.title=level.name;
+    button.onclick=()=>startLevel(index);
+    $("levelGrid").appendChild(button);
+  });
+}
+
 function cloneLevel(level) {
   return {
     name:level.name,
@@ -180,6 +217,10 @@ function draw() {
   ctx.fillRect(0,0,g.w,g.h);
 
   drawRoseWindow(g);
+  if(gameState===GAME_STATES.MENU||gameState===GAME_STATES.LEVEL_SELECT){
+    drawMenuShimmer(g);
+    return;
+  }
   drawRelays(g);
   drawShards(g);
   drawBeatCenter(g);
@@ -230,6 +271,25 @@ function drawRoseWindow(g) {
     ctx.rotate(state.axisTertiary/state.sectors*Math.PI*2);
     ctx.beginPath();ctx.moveTo(-g.radius*.86,0);ctx.lineTo(g.radius*.86,0);
     ctx.strokeStyle="rgba(169,139,232,.18)";ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawMenuShimmer(g) {
+  const t=performance.now()/6500;
+  ctx.save();
+  ctx.globalCompositeOperation="screen";
+  ctx.translate(g.cx,g.cy);
+  ctx.rotate(t*.08);
+  for(let i=0;i<12;i++){
+    const angle=i*Math.PI/6+t*.12;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(angle)*g.radius*.12,Math.sin(angle)*g.radius*.12);
+    ctx.lineTo(Math.cos(angle+0.18)*g.radius*.82,Math.sin(angle+0.18)*g.radius*.82);
+    ctx.lineTo(Math.cos(angle+0.32)*g.radius*.82,Math.sin(angle+0.32)*g.radius*.82);
+    ctx.closePath();
+    ctx.fillStyle=`hsla(${210+i*18+Math.sin(t)*25},70%,62%,${0.025+0.018*Math.sin(t+i)})`;
+    ctx.fill();
   }
   ctx.restore();
 }
@@ -421,6 +481,8 @@ function syncRelays() {
 
 function finishLevel() {
   paused=true;
+  setGameState(levelIndex===LEVELS.length-1?GAME_STATES.VICTORY:GAME_STATES.LEVEL_COMPLETE);
+  localStorage.setItem("kaleidoContinue",String(Math.min(levelIndex+1,LEVELS.length-1)));
   if(levelIndex===LEVELS.length-1){
     victoryActive=true;
     victoryStart=0;
@@ -438,7 +500,7 @@ function finishLevel() {
 
 function tick(now,delta) {
   const dt=delta;
-  if(!paused){
+  if(gameState===GAME_STATES.PLAYING&&!paused){
     beatAccumulator+=dt;
     if(beatAccumulator>=state.beatInterval){
       beatAccumulator-=state.beatInterval;
@@ -495,6 +557,7 @@ $("closeHelp").onclick=()=> $("helpDialog").close();
 $("nextBtn").onclick=()=>{
   if(levelIndex===LEVELS.length-1)levelIndex=0;else levelIndex++;
   resetLevel();
+  setGameState(GAME_STATES.PLAYING);
 };
 
 window.addEventListener("keydown",e=>{
@@ -505,10 +568,26 @@ window.addEventListener("keydown",e=>{
   if(e.key==="ArrowDown")moveSelectedRail(1);
   if(e.key.toLowerCase()==="r")realign();
   if(e.key.toLowerCase()==="s")splitSelected();
-  if(e.key===" ") { paused=!paused; $("pauseBtn").textContent=paused?"Resume chronograph":"Pause chronograph"; }
+  if(e.key===" ") {
+    if(gameState===GAME_STATES.PLAYING)setGameState(GAME_STATES.PAUSED);
+    else if(gameState===GAME_STATES.PAUSED)setGameState(GAME_STATES.PLAYING);
+  }
 });
 
 window.addEventListener("resize",resizeCanvas);
 resetLevel();
 resizeCanvas();
+buildLevelSelect();
+$("playBtn").onclick=()=>startLevel(0);
+$("continueBtn").onclick=()=>{
+  const saved=Number(localStorage.getItem("kaleidoContinue")||"0");
+  startLevel(Math.min(saved,LEVELS.length-1));
+};
+$("levelSelectBtn").onclick=()=>setGameState(GAME_STATES.LEVEL_SELECT);
+$("levelSelectBack").onclick=()=>setGameState(GAME_STATES.MENU);
+$("resumeBtn").onclick=()=>setGameState(GAME_STATES.PLAYING);
+$("pauseMenuBtn").onclick=()=>setGameState(GAME_STATES.MENU);
+$("pauseBtn").onclick=()=>{
+  if(gameState===GAME_STATES.PLAYING)setGameState(GAME_STATES.PAUSED);
+};
 window.KC_ENGINE.start(tick);

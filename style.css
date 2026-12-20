@@ -24,6 +24,49 @@ button { font: inherit; }
 
 #app { max-width: 1440px; margin: auto; padding: 18px 22px 24px; }
 
+.hidden { display:none !important; }
+
+.menu-screen, .pause-screen {
+  position: fixed; inset: 0; z-index: 50;
+  display:grid; place-items:center;
+  background:
+    linear-gradient(rgba(5,8,18,.22), rgba(5,8,18,.78)),
+    radial-gradient(circle at 50% 45%, rgba(75,57,132,.22), transparent 38%);
+  backdrop-filter: blur(3px);
+}
+
+.menu-card, .level-select-card, .pause-card {
+  width:min(520px, calc(100% - 32px)); text-align:center;
+  border:1px solid rgba(205,183,126,.48);
+  background:rgba(8,12,29,.88);
+  box-shadow:0 35px 120px #000;
+  padding:52px 48px;
+}
+
+.menu-kicker { color:#c8ae70; letter-spacing:.28em; text-transform:uppercase; font-size:10px; }
+.menu-card h1 { margin:12px 0 32px; font-family:Georgia,serif; font-weight:400;
+  font-size:58px; line-height:.88; letter-spacing:.08em; text-transform:uppercase; color:#fff3d1; }
+.menu-actions { display:flex; flex-direction:column; gap:10px; width:min(260px,100%); margin:auto; }
+.menu-actions button, .pause-card button {
+  height:44px; border:1px solid #59678f; background:rgba(21,28,55,.92); color:#dfe7ff;
+  letter-spacing:.12em; text-transform:uppercase; cursor:pointer;
+}
+.menu-actions .menu-primary { border-color:#d0ad67; background:#44394a; color:#ffe8ad; }
+.menu-actions button:hover, .pause-card button:hover { filter:brightness(1.25); }
+
+.level-select-card { width:min(760px,calc(100% - 32px)); }
+.level-select-card h2 { font-family:Georgia,serif;font-weight:400;font-size:34px;margin:8px 0 24px; }
+.menu-back { float:left;border:0;background:none;color:#bec9e8;cursor:pointer; }
+.level-grid { display:grid;grid-template-columns:repeat(5,1fr);gap:10px; }
+.level-grid button { aspect-ratio:1;border:1px solid #59678f;background:#171e39;color:#dfe7ff;cursor:pointer;font-family:Georgia,serif;font-size:20px; }
+.level-grid button:hover { border-color:#d0ad67;background:#302e43; }
+
+.pause-screen { z-index:45;background:rgba(3,5,14,.55); }
+.pause-card { width:min(390px,calc(100% - 32px)); padding:28px; }
+.pause-card p { color:#c8ae70;letter-spacing:.2em;text-transform:uppercase;font-size:9px; }
+.pause-card h2 { font-family:Georgia,serif;font-size:36px;font-weight:400;margin:8px 0 20px; }
+.pause-card button { width:100%;margin-top:8px; }
+
 .topbar {
   height: 68px;
   display: flex;
