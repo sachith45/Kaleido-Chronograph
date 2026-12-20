@@ -11,6 +11,63 @@ const COLORS = {
   violet:{ hex:"#a98be8", glow:"rgba(169,139,232,.5)" }
 };
 
+class Rail {
+  constructor(id, type, position, slots=8) {
+    this.id=id;
+    this.type=type;
+    this.position=position;
+    this.slots=slots;
+  }
+
+  slotPoint(index,g) {
+    const usable=index/(this.slots-1);
+    if(this.type==="horizontal"){
+      return {x:g.cx-g.radius*.78+usable*g.radius*1.56,y:this.position};
+    }
+    const radius=this.position;
+    const angle=-Math.PI*.78+usable*Math.PI*1.56;
+    return {x:g.cx+Math.cos(angle)*radius,y:g.cy+Math.sin(angle)*radius};
+  }
+}
+
+let nextNodeId=1;
+const NodeModel = class Node {
+  constructor(charge, railId, slot) {
+    this.id=`charge-node-${nextNodeId++}`;
+    this.charge=charge;
+    this.railId=railId;
+    this.slot=slot;
+  }
+};
+
+const TEST_RAILS=[
+  new Rail("h-upper","horizontal",290,7),
+  new Rail("h-center","horizontal",360,7),
+  new Rail("h-lower","horizontal",430,7),
+  new Rail("c-inner","curved",115,8),
+  new Rail("c-mid","curved",190,8),
+  new Rail("c-outer","curved",265,8)
+];
+
+const TEST_NODES=[
+  new NodeModel("red","h-upper",1),
+  new NodeModel("blue","h-upper",5),
+  new NodeModel("green","h-center",2),
+  new NodeModel("gold","h-center",6),
+  new NodeModel("violet","h-lower",3),
+  new NodeModel("cyan","c-mid",2),
+  new NodeModel("rose","c-outer",5),
+  new NodeModel("amber","c-inner",6)
+];
+
+const NODE_COLORS={
+  red:"#ef5268", blue:"#5797ef", green:"#55cc82", gold:"#f4c46a",
+  violet:"#a98be8", cyan:"#62d7d7", rose:"#ef7188", amber:"#f4c46a"
+};
+
+window.ChronographRail=Rail;
+window.ChronographNode=NodeModel;
+
 const LEVELS = [
   {
     name:"I · Symmetry Awakening",
@@ -225,6 +282,44 @@ function draw() {
   drawShards(g);
   drawBeatCenter(g);
   if(victoryActive)drawVictory(g);
+  drawRailNodeTestLayout(g);
+}
+
+function drawRailNodeTestLayout(g) {
+  ctx.save();
+  ctx.lineWidth=2;
+  TEST_RAILS.forEach(rail=>{
+    ctx.beginPath();
+    if(rail.type==="horizontal"){
+      ctx.moveTo(g.cx-g.radius*.78,rail.position);
+      ctx.lineTo(g.cx+g.radius*.78,rail.position);
+    }else{
+      const start=-Math.PI*.78,end=Math.PI*.78;
+      ctx.arc(g.cx,g.cy,rail.position,start,end);
+    }
+    ctx.strokeStyle="rgba(180,203,240,.38)";
+    ctx.stroke();
+    for(let i=0;i<rail.slots;i++){
+      const p=rail.slotPoint(i,g);
+      ctx.beginPath();ctx.arc(p.x,p.y,4,0,Math.PI*2);
+      ctx.fillStyle="rgba(8,12,28,.95)";
+      ctx.fill();ctx.strokeStyle="rgba(187,202,235,.55)";ctx.stroke();
+    }
+  });
+
+  TEST_NODES.forEach(node=>{
+    const rail=TEST_RAILS.find(r=>r.id===node.railId);
+    if(!rail)return;
+    const p=rail.slotPoint(node.slot,g);
+    const color=NODE_COLORS[node.charge]||"#ffffff";
+    ctx.save();
+    ctx.shadowColor=color;ctx.shadowBlur=18;
+    ctx.beginPath();ctx.arc(p.x,p.y,10,0,Math.PI*2);
+    ctx.fillStyle=color;ctx.fill();
+    ctx.strokeStyle="rgba(255,255,255,.82)";ctx.lineWidth=1.5;ctx.stroke();
+    ctx.restore();
+  });
+  ctx.restore();
 }
 
 function drawRoseWindow(g) {
