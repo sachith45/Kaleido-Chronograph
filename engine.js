@@ -8,7 +8,7 @@
     canvas.width=config.logicalWidth;
     canvas.height=config.logicalHeight;
     const parent=canvas.parentElement;
-    const bounds=parent.getBoundingRect ? parent.getBoundingRect() : parent.getBoundingClientRect();
+    const bounds=parent.getBoundingClientRect();
     const availableWidth=bounds.width;
     const availableHeight=bounds.height;
     const scale=Math.min(availableWidth/config.logicalWidth,availableHeight/config.logicalHeight);

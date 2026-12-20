@@ -143,16 +143,13 @@ function resetLevel() {
 }
 
 function resizeCanvas() {
-  const rect = canvas.getBoundingClientRect();
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  canvas.width = Math.round(rect.width*dpr);
-  canvas.height = Math.round(rect.height*dpr);
-  ctx.setTransform(dpr,0,0,dpr,0,0);
+  window.KC_ENGINE.resize();
+  ctx.setTransform(1,0,0,1,0,0);
   draw();
 }
 
 function boardGeometry() {
-  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const w = window.KC_CONFIG.logicalWidth, h = window.KC_CONFIG.logicalHeight;
   const cx = w/2, cy = h/2;
   const radius = Math.min(w,h)*.43;
   return {w,h,cx,cy,radius};
@@ -439,8 +436,8 @@ function finishLevel() {
   },500);
 }
 
-function tick(now) {
-  const dt=Math.min(now-lastTime,50);lastTime=now;
+function tick(now,delta) {
+  const dt=delta;
   if(!paused){
     beatAccumulator+=dt;
     if(beatAccumulator>=state.beatInterval){
@@ -456,7 +453,6 @@ function tick(now) {
     }
   }
   draw();
-  requestAnimationFrame(tick);
 }
 
 function tone(freq,duration) {
@@ -472,7 +468,8 @@ function tone(freq,duration) {
 
 canvas.addEventListener("click",e=>{
   const rect=canvas.getBoundingClientRect(),g=boardGeometry();
-  const x=e.clientX-rect.left,y=e.clientY-rect.top;
+  const x=(e.clientX-rect.left)*g.w/rect.width;
+  const y=(e.clientY-rect.top)*g.h/rect.height;
   let closest=null,best=24*24;
   state.shards.forEach(s=>{
     const p=polar(g.cx,g.cy,railRadius(g,s.rail),effectiveAngle(s));
@@ -514,4 +511,4 @@ window.addEventListener("keydown",e=>{
 window.addEventListener("resize",resizeCanvas);
 resetLevel();
 resizeCanvas();
-requestAnimationFrame(tick);
+window.KC_ENGINE.start(tick);
