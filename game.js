@@ -38,18 +38,20 @@ const LEVELS = [
     ]
   },
   {
-    name:"III · Nocturne Crown",
-    sectors:8, axisOffset:3, shards:[
+    name:"III · Axis Ascendant",
+    sectors:8, rails:4, axisOffset:3, rotatingAxis:true, sequence:true,
+    beatInterval:2200, shards:[
       {id:"a",charge:"amber",rail:1,angle:0},
       {id:"b",charge:"rose",rail:2,angle:2},
       {id:"c",charge:"cyan",rail:3,angle:4},
-      {id:"d",charge:"violet",rail:1,angle:6}
+      {id:"d",charge:"violet",rail:4,angle:6},
+      {id:"e",charge:"amber",rail:2,angle:1}
     ],
     relays:[
-      {id:"r1",charge:"amber",rail:2,angle:7,beat:0},
-      {id:"r2",charge:"rose",rail:1,angle:5,beat:1},
-      {id:"r3",charge:"cyan",rail:2,angle:3,beat:2},
-      {id:"r4",charge:"violet",rail:3,angle:1,beat:3}
+      {id:"r1",charge:"amber",rail:1,angle:1,beat:0},
+      {id:"r2",charge:"rose",rail:2,angle:3,beat:1},
+      {id:"r3",charge:"cyan",rail:4,angle:5,beat:2},
+      {id:"r4",charge:"violet",rail:3,angle:7,beat:3}
     ]
   }
 ];
@@ -70,6 +72,8 @@ function cloneLevel(level) {
     sectors:level.sectors,
     rails:level.rails||3,
     beatInterval:level.beatInterval||1400,
+    rotatingAxis:Boolean(level.rotatingAxis),
+    sequence:Boolean(level.sequence),
     axisOffset:level.axisOffset,
     axisInitial:level.axisOffset,
     shards:level.shards.map(s => ({...s, origin:s.id, split:false})),
@@ -111,7 +115,7 @@ function polar(cx,cy,r,sector) {
 }
 
 function railRadius(g, rail) {
-  return g.radius*(0.34 + rail*0.21);
+  return g.radius*(0.34 + (rail-1)*0.18);
 }
 
 function effectiveAngle(shard) {
@@ -233,6 +237,9 @@ function drawBeatCenter(g) {
   ctx.strokeStyle="rgba(246,202,112,.35)";ctx.stroke();
   ctx.fillStyle="#f1ce83";ctx.font="bold 18px Georgia";ctx.textAlign="center";ctx.textBaseline="middle";
   ctx.fillText(String(beat),0,1);
+  const remaining=Math.max(0,(state.beatInterval-beatAccumulator)/1000);
+  ctx.fillStyle="#9da9cb";ctx.font="9px monospace";
+  ctx.fillText(`${remaining.toFixed(1)}s`,0,g.radius*.14);
   ctx.restore();
 }
 
@@ -304,6 +311,10 @@ function syncRelays() {
   let newly=0;
   state.relays.forEach(r=>{
     if(r.synced||r.beat!==beat)return;
+    if(state.sequence){
+      const next=state.relays.findIndex(relay=>!relay.synced);
+      if(next<0||r!==state.relays[next])return;
+    }
     const match=state.shards.some(s=>s.charge===r.charge&&s.rail===r.rail&&effectiveAngle(s)===r.angle);
     if(match){r.synced=true;newly++;tone(660,.14);}
   });
@@ -329,7 +340,10 @@ function tick(now) {
   if(!paused){
     beatAccumulator+=dt;
     if(beatAccumulator>=state.beatInterval){
-      beatAccumulator-=state.beatInterval;beat=(beat+1)%4;syncRelays();updateUI();
+      beatAccumulator-=state.beatInterval;
+      beat=(beat+1)%4;
+      if(state.rotatingAxis)state.axisOffset=mod(state.axisOffset+1,state.sectors);
+      syncRelays();updateUI();
     }
   }
   draw();
